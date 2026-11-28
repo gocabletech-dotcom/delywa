@@ -14,7 +14,7 @@ import {
   updateColmado, updateColmadoTecnologias, updateColmadoWhatsappConfig, type InsertColmado,
 } from "../storage/colmados";
 import {
-  canUserAccessColmado, createUser, getAccessibleColmadoIds, getUserByEmail, getUserById, toPublicUser, updateUserRole,
+  canUserAccessColmado, createUser, getAccessibleColmadoIds, getUserByEmail, getUserById, olvidarAcceso, toPublicUser, updateUserRole,
 } from "../storage/users";
 import { createOrUpdateMetodosPago, getAllPlanes, getMetodosPago, getPlatformStats } from "../storage/catalogos";
 
@@ -78,6 +78,7 @@ negocioRoutes.post("/api/negocio/sucursales", requireAuth, async (c) => {
       latitud: latitud != null && latitud !== "" ? String(latitud) : null,
       longitud: longitud != null && longitud !== "" ? String(longitud) : null,
     });
+    olvidarAcceso(user);
     return c.json(await enrichColmadoWithMoneda(db, toSafeColmado(sucursal, true)), 201);
   } catch (error) {
     if (isUniqueViolation(error)) return c.json({ error: "Ese número de WhatsApp ya está registrado" }, 409);

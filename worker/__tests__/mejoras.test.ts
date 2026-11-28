@@ -47,6 +47,8 @@ describe("Plataforma → Salud", () => {
     expect(r.json.negocios.activo).toBeGreaterThanOrEqual(1);
     expect(r.json.sinPedidos14d.map((s: any) => s.nombre)).toContain("Colmado Mejoras");
     expect(r.json).toHaveProperty("ia.cupo");
+    expect(r.json.base.topeMb).toBe(500);
+    expect(r.json.base.mb === null || typeof r.json.base.mb === "number").toBe(true);
     expect(Array.isArray(r.json.avisos)).toBe(true);
     expect((await dueno.request("GET", "/api/admin/salud")).status).toBe(403);
   });

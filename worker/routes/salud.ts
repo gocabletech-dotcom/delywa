@@ -7,6 +7,9 @@ import { getDb } from "../db";
 import { requireAdmin, requireAuth } from "../lib/auth";
 import { consumoDeHoy, cupoDiario } from "../lib/cupo-ia";
 
+export const D1_TOPE_MB = 500;
+export const COLMADOS_PARA_PAGO = 10;
+
 // Plataforma → Salud: cómo va la plataforma en una sola pantalla (solo platform_admin).
 // Todo son consultas agregadas sobre índices existentes; nada de datos personales.
 
@@ -61,6 +64,12 @@ saludRoutes.get("/api/admin/salud", async (c) => {
   if (!respaldo || ahora - new Date(respaldo.dia).getTime() > 2 * DIA) avisos.push("No hay un respaldo de la base en los últimos 2 días.");
   else if (respaldo.estado === "fallido") avisos.push(`El respaldo del ${respaldo.dia} falló.`);
   if (ia.neuronas >= cupo * 0.8) avisos.push("La IA del bot va por más del 80 % del cupo gratis de hoy.");
+  // Tamaño de la base frente al tope del plan gratis de D1 (500 MB por base).
+  const meta = (await c.env.DB.prepare("SELECT 1").run().catch(() => null))?.meta as { size_after?: number } | undefined;
+  const baseMb = meta?.size_after ? Math.round((meta.size_after / 1_048_576) * 10) / 10 : null;
+  if (baseMb && baseMb >= D1_TOPE_MB * 0.8) avisos.push(`La base ocupa ${baseMb} MB de ${D1_TOPE_MB} MB del plan gratis.`);
+  const nActivos = contar(negocios).activo ?? 0;
+  if (nActivos >= COLMADOS_PARA_PAGO) avisos.push(`Hay ${nActivos} negocios activos: con este número el cupo gratis de IA se acaba temprano. Considera Workers de pago (US$5 al mes).`);
   const pendientes = contar(negocios).pendiente_revision ?? 0;
   if (pendientes) avisos.push(`${pendientes} negocio(s) esperando aprobación en Solicitudes.`);
 
@@ -73,6 +82,7 @@ saludRoutes.get("/api/admin/salud", async (c) => {
     chats24h: Number(chats24[0]?.n ?? 0),
     ia: { neuronas: Math.round(ia.neuronas), cupo, llamadasTexto: ia.llamadasTexto, notasDeVoz: ia.notasDeVoz, sinCupo: ia.sinCupo },
     respaldo: respaldo ? { dia: respaldo.dia, estado: respaldo.estado, filas: respaldo.filas } : null,
+    base: { mb: baseMb, topeMb: D1_TOPE_MB },
     avisos,
   });
 });

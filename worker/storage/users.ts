@@ -2,7 +2,7 @@ import { and, desc, eq, inArray, not } from "drizzle-orm";
 import { users, userSucursales, type User } from "@shared/schema";
 import type { Db } from "../db";
 import { hashPassword } from "../lib/password";
-import { getAllColmadoIds, getSucursalesByOwner } from "./colmados";
+import { getAllColmadoIds, getSucursalIdsByOwner } from "./colmados";
 
 export type PublicUser = Omit<User, "password" | "dosPasosSecreto" | "dosPasosRespaldo" | "dosPasosUltimoPaso">;
 
@@ -47,11 +47,30 @@ export async function getUserSucursalIds(db: Db, userId: string): Promise<number
   return rows.map((row) => row.colmadoId);
 }
 
-export async function getAccessibleColmadoIds(db: Db, user: User): Promise<number[]> {
+// La revisión de acceso se hace muchas veces por petición: se guarda por usuario de esa petición
+// (cada petición carga su propio objeto `user`, así que no se comparte entre peticiones).
+const accesoPorPeticion = new WeakMap<User, Promise<number[]>>();
+
+async function calcularAcceso(db: Db, user: User): Promise<number[]> {
   if (user.role === "platform_admin") return getAllColmadoIds(db);
-  if (user.role === "colmado_owner") return (await getSucursalesByOwner(db, user.id)).map((c) => c.id);
+  if (user.role === "colmado_owner") return getSucursalIdsByOwner(db, user.id);
   const assigned = await getUserSucursalIds(db, user.id);
   return assigned.length ? assigned : user.colmadoId ? [user.colmadoId] : [];
+}
+
+export function getAccessibleColmadoIds(db: Db, user: User): Promise<number[]> {
+  let p = accesoPorPeticion.get(user);
+  if (!p) {
+    p = calcularAcceso(db, user);
+    p.catch(() => accesoPorPeticion.delete(user));
+    accesoPorPeticion.set(user, p);
+  }
+  return p;
+}
+
+/** Tras crear una sucursal o cambiar las asignaciones de este mismo usuario. */
+export function olvidarAcceso(user: User) {
+  accesoPorPeticion.delete(user);
 }
 
 export async function canUserAccessColmado(db: Db, user: User, colmadoId: number): Promise<boolean> {

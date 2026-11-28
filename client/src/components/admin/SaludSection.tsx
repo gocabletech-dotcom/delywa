@@ -12,6 +12,7 @@ type Salud = {
   errores: { ultimas24h: number; porRuta: Array<{ ruta: string | null; n: number }> };
   chats24h: number;
   ia: { neuronas: number; cupo: number; llamadasTexto: number; notasDeVoz: number; sinCupo: number };
+  base?: { mb: number | null; topeMb: number };
   respaldo: { dia: string; estado: string; filas: number } | null;
   avisos: string[];
 };
@@ -83,10 +84,11 @@ export function SaludSection() {
 
       <section className="rounded-2xl bg-white p-4 shadow-sm space-y-3">
         <h3 className="font-semibold text-slate-800">Sistema</h3>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
           <Cifra valor={data.errores.ultimas24h} texto="errores (24 h)" tono={data.errores.ultimas24h >= 20 ? "red" : "slate"} />
           <Cifra valor={data.chats24h} texto="chats nuevos (24 h)" />
           <Cifra valor={`${pIa}%`} texto={`IA de hoy (${data.ia.neuronas.toLocaleString("es-DO")} de ${data.ia.cupo.toLocaleString("es-DO")})`} tono={pIa >= 80 ? "amber" : "slate"} />
+          {data.base?.mb != null && <Cifra valor={`${data.base.mb} MB`} texto={`base de datos (tope gratis ${data.base.topeMb} MB)`} tono={data.base.mb >= data.base.topeMb * 0.8 ? "amber" : "slate"} />}
           <Cifra valor={data.respaldo ? data.respaldo.dia.slice(5) : "—"} texto={data.respaldo ? `último respaldo (${data.respaldo.estado === "listo" ? "listo" : data.respaldo.estado})` : "sin respaldos"} tono={data.respaldo?.estado === "fallido" ? "red" : "slate"} />
         </div>
         {data.errores.porRuta.length > 0 && (

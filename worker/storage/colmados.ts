@@ -40,8 +40,17 @@ export async function getSucursalesByOwner(db: Db, ownerUserId: string): Promise
     .orderBy(colmados.id);
 }
 
+/** Solo los id del negocio del dueño (principal + sucursales), en una consulta: lo usa la revisión de acceso de cada petición. */
+export async function getSucursalIdsByOwner(db: Db, ownerUserId: string): Promise<number[]> {
+  const principal = sql`(select ${colmados.id} from ${colmados} where ${colmados.ownerUserId} = ${ownerUserId} order by ${colmados.id} limit 1)`;
+  const rows = await db.select({ id: colmados.id }).from(colmados)
+    .where(or(sql`${colmados.id} = ${principal}`, sql`${colmados.negocioPrincipalId} = ${principal}`))
+    .orderBy(colmados.id);
+  return rows.map((r) => r.id);
+}
+
 export async function isOwnerOfColmado(db: Db, ownerUserId: string, colmadoId: number): Promise<boolean> {
-  return (await getSucursalesByOwner(db, ownerUserId)).some((sucursal) => sucursal.id === colmadoId);
+  return (await getSucursalIdsByOwner(db, ownerUserId)).includes(colmadoId);
 }
 
 export async function getPais(db: Db, id: number): Promise<Pais | undefined> {

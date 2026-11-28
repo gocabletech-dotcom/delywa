@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { imprimirTicket } from "@/lib/ticket";
 import { enlaceSeguimiento, type PedidoConCodigo } from "@/lib/seguimiento";
-import { generateOrderPdf } from "@/services/PrinterService";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "wouter";
 import {
@@ -519,7 +518,10 @@ export default function PedidosPage() {
 
   const handleDownloadPdf = (pedido: any) => {
     if (!colmadoData) return;
-    generateOrderPdf(pedido, colmadoData, toast);
+    // El generador de PDF pesa unos 100 KB comprimidos: se descarga solo cuando se toca «PDF».
+    import("@/services/PrinterService")
+      .then(({ generateOrderPdf }) => generateOrderPdf(pedido, colmadoData, toast))
+      .catch(() => toast({ title: "No se pudo preparar el PDF", description: "Revisa tu conexión y vuelve a intentarlo.", variant: "destructive" }));
   };
 
   const { data: suscripcionData } = useQuery<{
