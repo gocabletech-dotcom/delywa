@@ -107,6 +107,33 @@ describe("productos, inventario y venta de mostrador", () => {
     expect(al.json.bajos.map((x: any) => x.nombre)).toEqual(["Arroz (libra)"]);
   });
 
+  it("venta hecha sin internet: se sube una sola vez, con su hora y su precio, aunque ya no haya existencias", async () => {
+    const ayer = Date.now() - 26 * 60 * 60 * 1000;
+    const venta = { idLocal: "local-1a2b3c4d", sinConexion: true, vendidoEn: ayer, metodoPago: "efectivo", recibido: 500,
+      items: [{ menuProductoId: cerveza.id, cantidad: 1, precio: 190, nombre: "Presidente grande" }, { nombre: "Hielo", precio: 50, cantidad: 1 }] };
+    const r = await dueno.request("POST", `/api/colmados/${negocio.id}/mostrador`, venta);
+    // La cerveza estaba agotada: igual se guarda, porque ya se vendió.
+    expect(r.status).toBe(201);
+    expect(r.json.total).toBe(240);
+    const [p] = await t.db.select().from(pedidos).where(eq(pedidos.id, r.json.pedidoId));
+    expect(Math.abs(new Date(p.fechaCreacion).getTime() - ayer)).toBeLessThan(1000);
+    expect(p.notas).toContain("sin internet");
+    // Volver a subirla (se fue la señal a mitad de camino) no la repite, ni a la vez.
+    const [r2, r3] = await Promise.all([1, 2].map(() => dueno.request("POST", `/api/colmados/${negocio.id}/mostrador`, venta)));
+    for (const x of [r2, r3]) expect(x.json).toMatchObject({ pedidoId: r.json.pedidoId, yaEstaba: true });
+    expect(await t.db.select().from(pedidos).where(eq(pedidos.idLocal, "local-1a2b3c4d"))).toHaveLength(1);
+    const [cv] = await t.db.select().from(menuProductos).where(eq(menuProductos.id, cerveza.id));
+    expect(cv.inventario).toBe(0);
+    // Cuenta en las ventas de ayer, no en las de hoy.
+    const filas = await t.db.select().from(ventas).where(eq(ventas.colmadoId, negocio.id));
+    expect(filas.some((v) => Number(v.totalVentas) === 240)).toBe(true);
+    // El fiado necesita internet; una fecha de hace más de 7 días cuenta como hoy.
+    expect((await dueno.request("POST", `/api/colmados/${negocio.id}/mostrador`, { ...venta, idLocal: "local-fiado-0001", metodoPago: "fiado", clienteId: 999 })).status).toBe(400);
+    const vieja = await dueno.request("POST", `/api/colmados/${negocio.id}/mostrador`, { ...venta, idLocal: "local-vieja-0001", vendidoEn: Date.now() - 30 * 86_400_000 });
+    const [pv] = await t.db.select().from(pedidos).where(eq(pedidos.id, vieja.json.pedidoId));
+    expect(Date.now() - new Date(pv.fechaCreacion).getTime()).toBeLessThan(60_000);
+  });
+
   it("el bot del chat dice que no hay lo agotado y no lo anota", async () => {
     Object.assign(tiempos, { rapidoMs: 0, normalMs: 0, entreMensajesMs: 0 });
     const s = await t.client().request("POST", "/api/chat-colmado/colmado-mejoras/sesion", { nombre: "Tavo", telefono: "8095550701" });

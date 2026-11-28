@@ -407,12 +407,12 @@ export async function actualizarVentaDelDia(
 }
 
 /** Suma un pedido entregado o cancelado al registro del día. */
-export async function registrarEnVentas(db: Db, pedido: Pick<Pedido, "colmadoId" | "total">, estado: string, timezone: string): Promise<void> {
+export async function registrarEnVentas(db: Db, pedido: Pick<Pedido, "colmadoId" | "total">, estado: string, timezone: string, fecha = new Date()): Promise<void> {
   if (estado !== "entregado" && estado !== "cancelado") return;
-  const actual = await getVentaDelDia(db, pedido.colmadoId, timezone);
+  const actual = await getVentaDelDia(db, pedido.colmadoId, timezone, fecha);
   await actualizarVentaDelDia(db, pedido.colmadoId, timezone, estado === "entregado"
     ? { pedidosEntregados: (actual?.pedidosEntregados ?? 0) + 1, totalVentas: num(actual?.totalVentas) + num(pedido.total) }
-    : { pedidosCancelados: (actual?.pedidosCancelados ?? 0) + 1 });
+    : { pedidosCancelados: (actual?.pedidosCancelados ?? 0) + 1 }, fecha);
 }
 
 // ---------- Recordatorio de comprobantes ----------

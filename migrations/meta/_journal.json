@@ -232,6 +232,13 @@
       "when": 1795709944005,
       "tag": "0032_planes_usd_funciones",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "6",
+      "when": 1795905175325,
+      "tag": "0033_mostrador_sin_internet",
+      "breakpoints": true
     }
   ]
 }

@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { and, desc, eq, gte, lt } from "drizzle-orm";
+import { isUniqueViolation } from "../lib/d1";
 import { fiadoCuentas, pedidos, type FiadoCuenta } from "@shared/schema";
 import { moverSaldo } from "./fiado";
 import type { AppEnv } from "../env";
@@ -30,6 +31,9 @@ for (const r of ["/mostrador", "/mostrador/*", "/inventario/*"]) {
 for (const r of ["/mostrador", "/mostrador/*"]) mostradorRoutes.use(`${base}${r}`, requierePlan("mostrador"));
 
 export const METODOS_MOSTRADOR = ["efectivo", "tarjeta", "transferencia", "fiado"] as const;
+/** Una venta sin internet se acepta hasta 7 días después; si es más vieja, cuenta con la fecha de hoy. */
+export const MAX_ATRASO_MS = 7 * 24 * 60 * 60 * 1000;
+const yaGuardada = (p: { id: number; total: string | null; fechaCreacion: Date }) => ({ pedidoId: p.id, yaEstaba: true, total: Number(p.total) || 0, fecha: p.fechaCreacion });
 const redondeo = (n: number) => Math.round(n * 100) / 100;
 
 mostradorRoutes.post(`${base}/mostrador`, async (c) => {
@@ -40,6 +44,17 @@ mostradorRoutes.post(`${base}/mostrador`, async (c) => {
   const colmado = await getColmado(db, colmadoId);
   if (!colmado) return c.json({ error: "Negocio no encontrado" }, 404);
   const body = (await c.req.json().catch(() => null)) || {};
+  // Venta hecha sin internet (la sube el aparato al volver la señal): trae su propio id, la hora en que
+  // se vendió y el precio que vio el cajero. Con el mismo id nunca se guarda dos veces.
+  const idLocal = typeof body.idLocal === "string" && /^[A-Za-z0-9-]{8,64}$/.test(body.idLocal) ? body.idLocal : null;
+  const sinConexion = !!idLocal && body.sinConexion === true;
+  if (idLocal) {
+    const [ya] = await db.select().from(pedidos).where(and(eq(pedidos.colmadoId, colmadoId), eq(pedidos.idLocal, idLocal)));
+    if (ya) return c.json(yaGuardada(ya), 200);
+  }
+  const ahora = Date.now();
+  const vendidoEn = sinConexion && Number.isFinite(Number(body.vendidoEn)) && Number(body.vendidoEn) > ahora - MAX_ATRASO_MS && Number(body.vendidoEn) < ahora + 5 * 60_000
+    ? new Date(Number(body.vendidoEn)) : new Date(ahora);
   const metodo = String(body.metodoPago || "");
   if (!(METODOS_MOSTRADOR as readonly string[]).includes(metodo)) return c.json({ error: "Elige cómo pagó: efectivo, tarjeta, transferencia o fiado." }, 400);
   if (!Array.isArray(body.items) || !body.items.length || body.items.length > 100) return c.json({ error: "Agrega al menos un producto." }, 400);
@@ -50,7 +65,14 @@ mostradorRoutes.post(`${base}/mostrador`, async (c) => {
   for (const it of body.items) {
     const cantidad = redondeo(Number(it?.cantidad));
     if (!Number.isFinite(cantidad) || cantidad <= 0 || cantidad > 999) return c.json({ error: "Revisa las cantidades." }, 400);
-    if (it?.menuProductoId != null) {
+    if (it?.menuProductoId != null && sinConexion) {
+      // Ya se vendió: no se revisan existencias (se descuenta lo que haya) y vale el precio que vio el cajero.
+      const p = menu.get(Number(it.menuProductoId));
+      const visto = redondeo(Number(it?.precio));
+      const precio = Number.isFinite(visto) && visto >= 0 && visto <= 1_000_000 ? visto : Number(p?.precio) || 0;
+      const nombre = p?.nombre ?? (typeof it?.nombre === "string" && it.nombre.trim() ? it.nombre.trim().slice(0, 80) : "Producto");
+      lineas.push({ nombre, cantidad, monto: precio, ...(p ? { menuProductoId: p.id } : {}) });
+    } else if (it?.menuProductoId != null) {
       const p = menu.get(Number(it.menuProductoId));
       if (!p) return c.json({ error: "Un producto ya no está en el menú. Recarga la página." }, 400);
       if (estadoInventario(p) === "agotado") return c.json({ error: `«${p.nombre}» está agotado. Quítalo o ponle existencias en Productos.` }, 409);
@@ -79,18 +101,29 @@ mostradorRoutes.post(`${base}/mostrador`, async (c) => {
     }
   }
   const clienteNombre = cuenta?.nombre ?? (typeof body.clienteNombre === "string" && body.clienteNombre.trim() ? body.clienteNombre.trim().slice(0, 80) : "Cliente de mostrador");
-  const pedido = await createPedido(db, {
+  if (sinConexion && metodo === "fiado") return c.json({ error: "El fiado necesita internet para revisar el límite del cliente." }, 400);
+  let pedido: typeof pedidos.$inferSelect;
+  try {
+  pedido = await createPedido(db, {
     colmadoId, clienteNombre, clienteWhatsapp: cuenta?.telefono ?? (typeof body.clienteTelefono === "string" ? body.clienteTelefono.replace(/[^\d+]/g, "").slice(0, 16) : ""),
     clienteUbicacion: "Mostrador", productos: JSON.stringify(lineas), total: total.toFixed(2), totalConfirmado: total.toFixed(2),
     tipoEntrega: "pickup", metodoPago: metodo, montoPago: (recibido ?? total).toFixed(2), necesitaDevuelta: false,
-    comprobanteConfirmado: metodo === "transferencia", estado: "entregado", fechaEntrega: new Date(), origen: "mostrador",
-    notas: `Venta de mostrador · ${nombreUsuario(c.var.user)}`,
+    comprobanteConfirmado: metodo === "transferencia", estado: "entregado", fechaEntrega: vendidoEn, fechaCreacion: vendidoEn, origen: "mostrador",
+    notas: `Venta de mostrador · ${nombreUsuario(c.var.user)}${sinConexion ? " · hecha sin internet" : ""}`, idLocal,
   } as any);
+  } catch (e) {
+    // Dos subidas a la vez con el mismo id: la segunda devuelve la que ya quedó guardada.
+    if (idLocal && isUniqueViolation(e)) {
+      const [ya] = await db.select().from(pedidos).where(and(eq(pedidos.colmadoId, colmadoId), eq(pedidos.idLocal, idLocal)));
+      if (ya) return c.json(yaGuardada(ya), 200);
+    }
+    throw e;
+  }
   if (cuenta && !(await moverSaldo(db, cuenta, "cargo", total, { pedidoId: pedido.id, nota: `Venta #${pedido.id}`, usuario: nombreUsuario(c.var.user) }))) {
     await db.delete(pedidos).where(eq(pedidos.id, pedido.id));
     return c.json({ error: `A ${cuenta.nombre} no se le puede fiar tanto: pasa su límite.` }, 409);
   }
-  await registrarEnVentas(db, pedido, "entregado", await getColmadoTimezone(db, colmado));
+  await registrarEnVentas(db, pedido, "entregado", await getColmadoTimezone(db, colmado), vendidoEn);
   await descontarInventario(db, colmadoId, lineas.filter((l) => l.menuProductoId).map((l) => ({ productoId: l.menuProductoId!, cantidad: l.cantidad })));
   await avisarNegocio(c.env, colmadoId, ["pedidos"]);
 

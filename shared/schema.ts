@@ -486,6 +486,8 @@ export const pedidos = sqliteTable("pedidos", {
   propina: numeric("propina"),
   /** DELYWA: de dónde salió el pedido. null = chat, WhatsApp o menú; «mostrador» = venta en el colmado. */
   origen: text("origen"),
+  /** DELYWA: id que pone el aparato a una venta de mostrador hecha sin internet; evita subirla dos veces. */
+  idLocal: text("id_local"),
   ultimoRecordatorioCobro: integer("ultimo_recordatorio_cobro", { mode: "timestamp_ms" }),
   cuadreId: integer("cuadre_id").references(() => cuadres.id, { onDelete: "set null" }),
   fechaCreacion: integer("fecha_creacion", { mode: "timestamp_ms" }).default(sql`(cast(unixepoch('subsec') * 1000 as integer))`).notNull(),
@@ -500,6 +502,7 @@ export const pedidos = sqliteTable("pedidos", {
   index("pedidos_colmado_cliente_idx").on(t.colmadoId, t.clienteWhatsapp),
   index("pedidos_delivery_estado_idx").on(t.deliveryId, t.estado),
   index("pedidos_cuadre_idx").on(t.cuadreId),
+  uniqueIndex("pedidos_colmado_id_local_uq").on(t.colmadoId, t.idLocal),
 ]);
 
 export const rutas = sqliteTable("rutas", {

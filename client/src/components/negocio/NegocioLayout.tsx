@@ -5,7 +5,9 @@ import { useState, ReactNode } from "react";
 import { CambiarClave } from "@/components/CambiarClave";
 import { formatDominicanDateTime } from "@/lib/date-utils";
 import { VERSION_APP } from "@/version";
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useToast } from "@/hooks/use-toast";
+import { useSubirVentasPendientes } from "@/lib/ventas-sin-internet";
 import { Link, useLocation } from "wouter";
 import {
   MessageCircle, Truck, Package, DollarSign, TrendingUp,
@@ -56,6 +58,15 @@ export default function NegocioLayout({
   const colmadoId = roleData?.colmadoId;
   // Pedidos y mensajes nuevos aparecen al instante (además de la recarga periódica).
   useTiempoReal(colmadoId);
+  // Ventas de mostrador hechas sin internet: se suben solas al volver la señal, desde cualquier pantalla.
+  const { toast: avisar } = useToast();
+  const qcVentas = useQueryClient();
+  useSubirVentasPendientes((r) => {
+    if (r.subidas) avisar({ title: `Se subieron ${r.subidas} venta${r.subidas === 1 ? "" : "s"} hechas sin internet` });
+    if (r.rechazadas) avisar({ title: "Una venta sin internet no se pudo subir", description: "Ábrela en Venta de mostrador para ver por qué.", variant: "destructive" });
+    qcVentas.invalidateQueries({ queryKey: ["mostrador-hoy"] });
+    qcVentas.invalidateQueries({ queryKey: ["menu-productos"] });
+  });
 
   const { data: colmadoData } = useQuery<{
     id: number;

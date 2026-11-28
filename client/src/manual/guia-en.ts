@@ -470,6 +470,7 @@ export const EN: Record<ClaveManual, ManualEN> = {
         tips: [
           "Counter sales don't show on the «Pedidos» board: they're already delivered.",
           "If you charge «fiado», choose the customer and it is added to their account in «Fiado».",
+          "If the internet goes down, keep selling with the page open: the sale is saved on the device and uploads by itself when the signal returns, never charged twice. Store credit («fiado») needs internet.",
         ],
       },
       fiado: {

@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "wouter";
-import { Banknote, CheckCircle2, CreditCard, Landmark, Loader2, Minus, Plus, Printer, Search, ShoppingCart, Trash2, X } from "lucide-react";
+import { Banknote, CheckCircle2, CloudOff, CreditCard, Landmark, Loader2, Minus, Plus, Printer, RefreshCw, Search, ShoppingCart, Trash2, X } from "lucide-react";
 import NegocioLayout from "@/components/negocio/NegocioLayout";
 import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
 import { imprimirTicket } from "@/lib/ticket";
+import { agregarPendiente, esFalloDeRed, nuevoIdLocal, quitarPendiente, reintentarPendiente, subirPendientes, useEnLinea, usePendientes } from "@/lib/ventas-sin-internet";
 
 // Venta de mostrador: cobrar lo que se vende en el colmado. Toca un producto para agregarlo,
 // cambia la cantidad, elige cómo pagó y «Cobrar». Queda en Ventas y descuenta el inventario.
@@ -13,7 +14,7 @@ import { imprimirTicket } from "@/lib/ticket";
 type Producto = { id: number; nombre: string; precio: string; categoria: string; disponible: boolean; inventario: number | null; inventarioMinimo?: number | null; emoji?: string | null };
 type Linea = { clave: string; menuProductoId?: number; nombre: string; precio: number; cantidad: number; maximo?: number | null };
 type Metodo = "efectivo" | "tarjeta" | "transferencia" | "fiado";
-type Resultado = { pedidoId: number; total: number; recibido: number | null; devuelta: number; lineas: Array<{ nombre: string; cantidad: number; monto: number }>; avisos: string[]; fecha: string };
+type Resultado = { pedidoId: number | null; sinInternet?: boolean; total: number; recibido: number | null; devuelta: number; lineas: Array<{ nombre: string; cantidad: number; monto: number }>; avisos: string[]; fecha: string };
 type Hoy = { ventas: number; total: number; porMetodo: Record<string, number> };
 
 const agotado = (p: Producto) => !p.disponible || (p.inventario != null && p.inventario <= 0);
@@ -53,6 +54,19 @@ export default function MostradorPage() {
   const [cobrando, setCobrando] = useState(false);
   const [listo, setListo] = useState<Resultado | null>(null);
   const buscador = useRef<HTMLInputElement>(null);
+  const enLinea = useEnLinea();
+  const pendientes = usePendientes(colmadoId);
+  const porSubir = pendientes.filter((v) => v.estado === "pendiente");
+  const rechazadas = pendientes.filter((v) => v.estado === "rechazada");
+  const [subiendoAhora, setSubiendoAhora] = useState(false);
+  const subirAhora = async () => {
+    setSubiendoAhora(true);
+    const r = await subirPendientes().finally(() => setSubiendoAhora(false));
+    if (r.subidas) toast({ title: `Se subieron ${r.subidas} venta${r.subidas === 1 ? "" : "s"} hechas sin internet` });
+    else if (r.quedan && !r.rechazadas) toast({ title: "Todavía no hay internet", description: "Se suben solas cuando vuelva la señal." });
+    qc.invalidateQueries({ queryKey: ["mostrador-hoy", colmadoId] });
+    qc.invalidateQueries({ queryKey: ["menu-productos", colmadoId] });
+  };
 
   const categorias = useMemo(() => ["Todas", ...Array.from(new Set(productos.map((p) => p.categoria)))], [productos]);
   const visibles = useMemo(() => {
@@ -100,15 +114,42 @@ export default function MostradorPage() {
     if (!colmadoId || !lineas.length) return;
     if (metodo === "efectivo" && recibido && Number(recibido) < total) { toast({ title: "Lo recibido es menos que el total", variant: "destructive" }); return; }
     if (metodo === "fiado" && !cliente?.id) { toast({ title: "Elige el cliente al que se le fía", variant: "destructive" }); return; }
+    if (metodo === "fiado" && !enLinea) { toast({ title: "El fiado necesita internet", description: "Para revisar el límite del cliente. Cóbralo de otra forma o espera la señal.", variant: "destructive" }); return; }
     setCobrando(true);
-    const r = await fetch(`/api/colmados/${colmadoId}/mostrador`, {
-      method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        metodoPago: metodo, recibido: metodo === "efectivo" && recibido ? Number(recibido) : null,
-        clienteId: cliente?.id, clienteNombre: cliente?.nombre, clienteTelefono: cliente?.telefono,
-        items: lineas.map((l) => (l.menuProductoId ? { menuProductoId: l.menuProductoId, cantidad: l.cantidad } : { nombre: l.nombre, precio: l.precio, cantidad: l.cantidad })),
-      }),
-    });
+    // Cada venta lleva su id: si la respuesta se pierde y se vuelve a mandar, no se cobra dos veces.
+    const idLocal = nuevoIdLocal();
+    const vendidoEn = Date.now();
+    const cuerpo = {
+      metodoPago: metodo, recibido: metodo === "efectivo" && recibido ? Number(recibido) : null,
+      clienteId: cliente?.id, clienteNombre: cliente?.nombre, clienteTelefono: cliente?.telefono,
+      // El precio y el nombre van siempre: si la venta se sube después, vale lo que vio el cajero.
+      items: lineas.map((l) => (l.menuProductoId ? { menuProductoId: l.menuProductoId, cantidad: l.cantidad, precio: l.precio, nombre: l.nombre } : { nombre: l.nombre, precio: l.precio, cantidad: l.cantidad })),
+    };
+    const guardarSinInternet = () => {
+      agregarPendiente({ idLocal, colmadoId, vendidoEn, total, cuerpo });
+      // Baja las existencias en pantalla para no vender lo que ya no hay.
+      qc.setQueryData<Producto[]>(["menu-productos", colmadoId], (ps) => ps?.map((p) => {
+        const l = lineas.find((x) => x.menuProductoId === p.id);
+        return l && p.inventario != null ? { ...p, inventario: Math.max(0, p.inventario - Math.ceil(l.cantidad - 0.0001)) } : p;
+      }));
+      const rec = metodo === "efectivo" && recibido ? Number(recibido) : null;
+      setListo({ pedidoId: null, sinInternet: true, total, recibido: rec, devuelta: rec != null ? Math.round((rec - total) * 100) / 100 : 0,
+        lineas: lineas.map((l) => ({ nombre: l.nombre, cantidad: l.cantidad, monto: l.precio })), avisos: [], fecha: new Date(vendidoEn).toISOString() });
+      setCobrando(false);
+    };
+    if (!enLinea && metodo !== "fiado") { guardarSinInternet(); return; }
+    let r: Response;
+    try {
+      r = await fetch(`/api/colmados/${colmadoId}/mostrador`, {
+        method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...cuerpo, idLocal }),
+      });
+    } catch (e) {
+      if (esFalloDeRed(e) && metodo !== "fiado") { guardarSinInternet(); return; }
+      setCobrando(false);
+      toast({ title: "No se pudo cobrar", description: metodo === "fiado" ? "El fiado necesita internet." : "Revisa la conexión.", variant: "destructive" });
+      return;
+    }
     const j = await r.json().catch(() => ({}));
     setCobrando(false);
     if (!r.ok) { toast({ title: "No se pudo cobrar", description: j.error, variant: "destructive" }); return; }
@@ -121,7 +162,7 @@ export default function MostradorPage() {
   };
   const imprimir = (r: Resultado) => imprimirTicket({
     negocio: { nombre: negocio?.nombre || "Mi negocio", direccion: negocio?.direccion, telefono: negocio?.telefonoAlternativo || negocio?.whatsappNumero },
-    titulo: `Venta #${r.pedidoId}`, fecha: new Date(r.fecha), cliente: cliente ? { nombre: cliente.nombre } : undefined,
+    titulo: r.pedidoId ? `Venta #${r.pedidoId}` : "Venta (sin internet)", fecha: new Date(r.fecha), cliente: cliente ? { nombre: cliente.nombre } : undefined,
     lineas: r.lineas.map((l) => ({ nombre: l.nombre, cantidad: l.cantidad, precio: l.monto })), total: r.total,
     pago: { metodo, recibido: r.recibido, devuelta: r.devuelta || null }, moneda: m,
   });
@@ -154,8 +195,8 @@ export default function MostradorPage() {
         </div>
         <div className="grid grid-cols-4 gap-1.5" role="radiogroup" aria-label="Cómo pagó">
           {([["efectivo", "Efectivo", Banknote], ["tarjeta", "Tarjeta", CreditCard], ["transferencia", "Transf.", Landmark], ["fiado", "Fiado", ShoppingCart]] as const).map(([id, texto, Icono]) => (
-            <button key={id} type="button" role="radio" aria-checked={metodo === id} onClick={() => setMetodo(id)} data-testid={`metodo-${id}`}
-              className={`min-h-[52px] rounded-xl border text-xs font-semibold flex flex-col items-center justify-center gap-0.5 ${metodo === id ? "border-[#17804F] bg-[#E7F2EC] text-[#0F5C39]" : "border-slate-300 text-slate-700"}`}>
+            <button key={id} type="button" role="radio" aria-checked={metodo === id} onClick={() => setMetodo(id)} data-testid={`metodo-${id}`} disabled={id === "fiado" && !enLinea} title={id === "fiado" && !enLinea ? "El fiado necesita internet" : undefined}
+              className={`min-h-[52px] rounded-xl border text-xs font-semibold flex flex-col items-center justify-center gap-0.5 disabled:opacity-40 ${metodo === id ? "border-[#17804F] bg-[#E7F2EC] text-[#0F5C39]" : "border-slate-300 text-slate-700"}`}>
               <Icono className="w-4 h-4" />{texto}
             </button>
           ))}
@@ -186,8 +227,32 @@ export default function MostradorPage() {
         <section className="flex-1 min-w-0 flex flex-col min-h-0">
           <div className="p-3 sm:p-4 space-y-3 border-b border-slate-200 bg-white">
             <div className="flex items-center gap-2 text-sm text-slate-600">
-              <span>Hoy en mostrador: <b className="text-slate-900">{hoy?.ventas ?? 0}</b> ventas · <b className="text-slate-900">{dinero(hoy?.total ?? 0, m)}</b></span>
+              <span>Hoy en mostrador: <b className="text-slate-900">{hoy?.ventas ?? 0}</b> ventas · <b className="text-slate-900">{dinero(hoy?.total ?? 0, m)}</b>
+                {porSubir.length > 0 && <> · <span className="text-amber-700">{porSubir.length} sin subir ({dinero(porSubir.reduce((t2, v) => t2 + v.total, 0), m)})</span></>}</span>
             </div>
+            {(!enLinea || porSubir.length > 0) && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 flex items-center gap-3" data-testid="aviso-sin-internet">
+                <CloudOff className="w-5 h-5 text-amber-700 shrink-0" />
+                <p className="text-sm text-amber-900 flex-1">
+                  {!enLinea ? <><b>Sin internet.</b> Sigue vendiendo: las ventas se guardan en este aparato y se suben solas cuando vuelva la señal. No cierres esta página.</>
+                    : <><b>{porSubir.length} venta{porSubir.length === 1 ? "" : "s"} por subir.</b> Se suben solas; no borres los datos del navegador.</>}
+                </p>
+                {enLinea && porSubir.length > 0 && (
+                  <button type="button" onClick={subirAhora} disabled={subiendoAhora} className="shrink-0 h-9 px-3 rounded-lg bg-white border border-amber-300 text-sm font-semibold text-amber-900 flex items-center gap-1" data-testid="subir-ahora">
+                    <RefreshCw className={`w-4 h-4 ${subiendoAhora ? "animate-spin" : ""}`} />Subir ahora
+                  </button>
+                )}
+              </div>
+            )}
+            {rechazadas.map((v) => (
+              <div key={v.idLocal} className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 flex flex-wrap items-center gap-2" data-testid="venta-rechazada">
+                <p className="text-sm text-red-900 flex-1 min-w-[200px]">
+                  <b>No se pudo subir una venta de {dinero(v.total, m)}</b> ({new Date(v.vendidoEn).toLocaleString("es-DO", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}): {v.error}
+                </p>
+                <button type="button" className="h-9 px-3 rounded-lg bg-white border border-red-200 text-sm font-semibold text-red-800" onClick={() => { reintentarPendiente(v.idLocal); void subirAhora(); }}>Reintentar</button>
+                <button type="button" className="h-9 px-3 rounded-lg text-sm font-semibold text-red-800" onClick={() => { if (window.confirm("¿Quitar esta venta? No se va a guardar en Ventas.")) quitarPendiente(v.idLocal); }}>Quitar</button>
+              </div>
+            ))}
             <div className="relative">
               <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
               <input ref={buscador} autoFocus className="w-full h-11 rounded-xl border border-slate-300 pl-9 pr-3 text-[15px]" placeholder="Buscar producto…" value={buscar}
@@ -254,8 +319,9 @@ export default function MostradorPage() {
       {listo && (
         <div className="fixed inset-0 z-50 bg-black/50 grid place-items-center p-4" role="dialog" aria-modal="true" aria-labelledby="venta-lista">
           <div className="w-full max-w-sm rounded-2xl bg-white p-6 text-center space-y-3" data-testid="venta-lista">
-            <CheckCircle2 className="w-12 h-12 text-[#17804F] mx-auto" />
-            <h2 id="venta-lista" className="text-xl font-bold text-slate-900">Venta #{listo.pedidoId} cobrada</h2>
+            {listo.sinInternet ? <CloudOff className="w-12 h-12 text-amber-600 mx-auto" /> : <CheckCircle2 className="w-12 h-12 text-[#17804F] mx-auto" />}
+            <h2 id="venta-lista" className="text-xl font-bold text-slate-900">{listo.sinInternet ? "Venta cobrada sin internet" : `Venta #${listo.pedidoId} cobrada`}</h2>
+            {listo.sinInternet && <p className="text-sm text-amber-800" data-testid="venta-sin-internet">Quedó guardada en este aparato. Se sube sola a Ventas cuando vuelva la señal.</p>}
             <p className="text-3xl font-bold text-slate-900">{dinero(listo.total, m)}</p>
             {listo.devuelta > 0 && <p className="text-lg font-semibold text-[#0F5C39]">Devuelta: {dinero(listo.devuelta, m)}</p>}
             {metodo === "fiado" && cliente && <p className="text-sm text-slate-600">Se anotó en la cuenta de {cliente.nombre}.</p>}
