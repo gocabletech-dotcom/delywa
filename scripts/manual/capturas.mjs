@@ -82,7 +82,7 @@ async function capturar(page, cap, sufijo = "") {
     if (document.getElementById("manual-sin-avisos")) return;
     const st = document.createElement("style");
     st.id = "manual-sin-avisos";
-    st.textContent = "ol[tabindex='-1'], [data-sonner-toaster], li[role='status'] { display: none !important; }";
+    st.textContent = "ol[tabindex='-1'], [data-sonner-toaster], li[role='status'], [data-testid='primer-dia'] { display: none !important; }";
     document.head.appendChild(st);
   });
   // En las capturas se ve la dirección real de Delywa, no la del servidor local.

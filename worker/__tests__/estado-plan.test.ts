@@ -3,7 +3,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq, like } from "drizzle-orm";
 import { avisosEnviados, colmados, planes, stripeFacturas } from "@shared/schema";
-import { createTestApp } from "./helpers";
+import { correosEnviados, createTestApp } from "./helpers";
 import { createUser } from "../storage/users";
 import { DIAS_GRACIA, estadoSegunFecha, revisarPlanes } from "../lib/estado-plan";
 import { sincronizarSus } from "../lib/stripe";
@@ -176,5 +176,45 @@ describe("cobro fallido e Ingresos", () => {
     expect(r.json.totales).toMatchObject({ cobrado: 39.98, comision: 1.76, neto: 38.22, porCobrar: 9.99, pagos: 2 });
     expect(r.json.facturas.length).toBe(3);
     expect(r.json.facturas[0].negocio).toBe("Colmado Vence");
+  });
+});
+
+describe("por vencer sin tarjeta", () => {
+  it("lista a los que vencen en 3 días o menos sin suscripción que se renueve, y avisa a la plataforma una vez", async () => {
+    const { porVencerSinTarjeta, avisarPorVencerSinTarjeta } = await import("../lib/estado-plan");
+    const { suscripciones } = await import("@shared/schema");
+    await t.db.update(colmados).set({ cortesia: false, estado: "activo", planId: idTrial }).where(eq(colmados.id, negocio.id));
+    await vence(10);
+    expect((await porVencerSinTarjeta(t.db)).map((n) => n.id)).not.toContain(negocio.id);
+    await vence(2);
+    const lista = await porVencerSinTarjeta(t.db);
+    const n = lista.find((x) => x.id === negocio.id)!;
+    expect(n).toMatchObject({ nombre: "Colmado Vence", whatsapp: "18094770001", prueba: true, enGracia: false });
+    expect(n.dias).toBeLessThanOrEqual(3);
+    expect(lista.map((x) => x.id)).not.toContain(sucursal.id);
+    // Salud lo muestra y la plataforma recibe el correo una sola vez.
+    expect((await admin.request("GET", "/api/admin/salud")).json.porVencerSinTarjeta.map((x: any) => x.id)).toContain(negocio.id);
+    // Sin correo configurado no se manda ni se gasta el aviso (saldrá cuando se ponga Resend).
+    expect(await avisarPorVencerSinTarjeta(t.env, t.db)).toBe(0);
+    expect(await t.db.select().from(avisosEnviados).where(like(avisosEnviados.clave, `vence-sin-tarjeta:${negocio.id}:%`))).toHaveLength(0);
+    const conCorreo = { ...t.env, __integraciones: { valores: { resend_clave: "re_prueba_123456", correo_desde: "Delywa <no-responder@delywa.com>" } } } as any;
+    const antes = correosEnviados.length;
+    expect(await avisarPorVencerSinTarjeta(conCorreo, t.db)).toBeGreaterThanOrEqual(1);
+    expect(await avisarPorVencerSinTarjeta(conCorreo, t.db)).toBe(0);
+    const correo = correosEnviados.slice(antes).find((c) => c.to.includes("plat-vence@delywa.test"))!;
+    expect(correo.subject).toContain("por vencer sin tarjeta");
+    expect(correo.html).toContain("Colmado Vence");
+    expect(correo.html).toContain("wa.me/18094770001");
+    // Con una suscripción que se renueva, ya no sale.
+    const [s] = await t.db.insert(suscripciones).values({ colmadoId: negocio.id, planId: idFull, fechaFin: new Date(Date.now() + 30 * DIA), stripeSuscripcion: "sub_x", estado: "activa" }).returning();
+    expect((await porVencerSinTarjeta(t.db)).map((x) => x.id)).not.toContain(negocio.id);
+    // Si la cancela al final, vuelve a salir.
+    await t.db.update(suscripciones).set({ cancelaAlFinal: true }).where(eq(suscripciones.id, s.id));
+    expect((await porVencerSinTarjeta(t.db)).map((x) => x.id)).toContain(negocio.id);
+    await t.db.delete(suscripciones).where(eq(suscripciones.id, s.id));
+    // La cortesía nunca sale.
+    await t.db.update(colmados).set({ cortesia: true }).where(eq(colmados.id, negocio.id));
+    expect((await porVencerSinTarjeta(t.db)).map((x) => x.id)).not.toContain(negocio.id);
+    await t.db.update(colmados).set({ cortesia: false }).where(eq(colmados.id, negocio.id));
   });
 });

@@ -9,6 +9,7 @@ type Salud = {
   pedidos: { ultimas24h: number; porEstado24h: Record<string, number>; ultimos7d: number; vendido7d: number };
   masPedidos7d: Array<{ colmadoId: number; nombre: string; n: number }>;
   sinPedidos14d: Array<{ id: number; nombre: string; telefono: string | null }>;
+  porVencerSinTarjeta?: Array<{ id: number; nombre: string; whatsapp: string | null; vence: string; dias: number; enGracia: boolean; prueba: boolean }>;
   errores: { ultimas24h: number; porRuta: Array<{ ruta: string | null; n: number }> };
   chats24h: number;
   ia: { neuronas: number; cupo: number; llamadasTexto: number; notasDeVoz: number; sinCupo: number };
@@ -66,6 +67,26 @@ export function SaludSection() {
           </div>
         )}
       </section>
+
+      {!!data.porVencerSinTarjeta?.length && (
+        <section className="rounded-2xl bg-white p-4 shadow-sm space-y-2 border border-amber-200" data-testid="por-vencer-sin-tarjeta">
+          <h3 className="font-semibold text-slate-800">Por vencer sin tarjeta ({data.porVencerSinTarjeta.length})</h3>
+          <p className="text-sm text-slate-500">Vencen en 3 días o menos (o ya están en gracia) y no han elegido un plan con tarjeta. Llámalos para venderles el plan.</p>
+          <ul className="divide-y text-sm">
+            {data.porVencerSinTarjeta.map((n) => (
+              <li key={n.id} className="py-2 flex items-center justify-between gap-2">
+                <span>
+                  <b>{n.nombre}</b>{" "}
+                  <span className="text-slate-500">
+                    {n.enGracia ? "· en gracia" : n.dias <= 0 ? "· vence hoy" : `· vence en ${n.dias} día${n.dias === 1 ? "" : "s"}`}{n.prueba ? " · prueba gratis" : ""}
+                  </span>
+                </span>
+                {n.whatsapp && <a className="inline-flex items-center gap-1 text-emerald-700 font-medium" href={`https://wa.me/${n.whatsapp.replace(/\D/g, "")}`} target="_blank" rel="noreferrer"><Phone className="w-4 h-4" />Escribir</a>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section className="rounded-2xl bg-white p-4 shadow-sm space-y-2">
         <h3 className="font-semibold text-slate-800">Activos sin pedidos en 14 días ({data.sinPedidos14d.length})</h3>

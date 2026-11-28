@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Check, Clock, CreditCard, Crown, Loader2, Lock, Sparkles } from "lucide-react";
 import { FUNCIONES_PLAN, INCLUIDO_SIEMPRE, precioPlan } from "@shared/funciones-plan";
+import { MOTIVOS_CANCELACION } from "@shared/motivos-cancelacion";
 import { cobroAnual, cobroMensual, useSuscripcion, type DatosSuscripcion, type PlanPublico } from "@/lib/plan";
 import { useToast } from "@/hooks/use-toast";
 
@@ -20,6 +21,8 @@ export default function MiPlan({ colmadoId }: { colmadoId: number | null | undef
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [ocupado, setOcupado] = useState<string | null>(null);
+  // «Cancelar plan» abre una encuesta corta (opcional) antes de confirmar.
+  const [encuesta, setEncuesta] = useState<{ motivo: string; comentario: string } | null>(null);
   const confirmado = useRef(false);
 
   // Al volver de Stripe (?pago=ok&sesion=cs_…): se confirma el pago sin esperar al aviso de Stripe.
@@ -67,15 +70,42 @@ export default function MiPlan({ colmadoId }: { colmadoId: number | null | undef
     window.location.href = r.url;
   });
 
-  const cancelar = (si: boolean) => accion(si ? "cancelar" : "reactivar", async () => {
-    if (si && !window.confirm(`¿Cancelar tu plan? Lo sigues usando hasta el ${sus ? fechaLarga(sus.fechaFin) : "fin de lo pagado"} y no se te vuelve a cobrar.`)) return;
-    await pedir(`/api/colmados/${colmadoId}/plan/${si ? "cancelar" : "reactivar"}`);
+  const cancelar = (si: boolean, extra?: { motivo: string; comentario: string }) => accion(si ? "cancelar" : "reactivar", async () => {
+    await pedir(`/api/colmados/${colmadoId}/plan/${si ? "cancelar" : "reactivar"}`, si ? { motivo: extra?.motivo || undefined, comentario: extra?.comentario || undefined } : undefined);
+    setEncuesta(null);
     toast({ title: si ? "Plan cancelado al final del período" : "Tu plan sigue activo" });
     await queryClient.invalidateQueries({ queryKey: ["suscripcion", colmadoId] });
   });
 
   return (
     <div className="space-y-5" data-testid="mi-plan">
+      {encuesta && (
+        <div className="fixed inset-0 z-50 bg-black/40 grid place-items-center p-4" role="dialog" aria-modal="true" aria-labelledby="titulo-cancelar" data-testid="encuesta-cancelar">
+          <div className="w-full max-w-md bg-white rounded-2xl p-5 space-y-4 max-h-[90vh] overflow-auto">
+            <div>
+              <h3 id="titulo-cancelar" className="text-lg font-bold text-slate-900">¿Cancelar tu plan?</h3>
+              <p className="text-sm text-slate-600 mt-1">Lo sigues usando hasta el {sus ? fechaLarga(sus.fechaFin) : "fin de lo pagado"} y no se te vuelve a cobrar. Toda tu información se queda.</p>
+            </div>
+            <fieldset className="space-y-2">
+              <legend className="text-sm font-semibold text-slate-800 mb-1">¿Por qué cancelas? (opcional, nos ayuda a mejorar)</legend>
+              {MOTIVOS_CANCELACION.map((m) => (
+                <label key={m.clave} className={`flex items-center gap-3 min-h-[44px] px-3 rounded-xl border cursor-pointer ${encuesta.motivo === m.clave ? "border-primary bg-primary/5" : "border-slate-200"}`}>
+                  <input type="radio" name="motivo-cancelar" value={m.clave} checked={encuesta.motivo === m.clave} onChange={() => setEncuesta({ ...encuesta, motivo: m.clave })} data-testid={`motivo-${m.clave}`} />
+                  <span className="text-sm text-slate-800">{m.texto}</span>
+                </label>
+              ))}
+            </fieldset>
+            <textarea className="w-full rounded-xl border border-slate-200 p-3 text-sm" rows={3} maxLength={500} placeholder="¿Algo más que quieras contarnos?"
+              value={encuesta.comentario} onChange={(e) => setEncuesta({ ...encuesta, comentario: e.target.value })} data-testid="comentario-cancelar" />
+            <div className="flex flex-col-reverse sm:flex-row gap-2 sm:justify-end">
+              <button type="button" className="min-h-[44px] px-4 rounded-full bg-primary text-primary-foreground font-semibold" onClick={() => setEncuesta(null)} disabled={!!ocupado}>No, seguir con mi plan</button>
+              <button type="button" className="min-h-[44px] px-4 rounded-full border border-red-200 text-red-700 font-semibold" onClick={() => cancelar(true, encuesta)} disabled={!!ocupado} data-testid="confirmar-cancelar-plan">
+                {ocupado === "cancelar" ? "Cancelando…" : "Cancelar mi plan"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       <Encabezado data={data} />
 
       {sus?.estado === "atrasada" && (
@@ -115,7 +145,7 @@ export default function MiPlan({ colmadoId }: { colmadoId: number | null | undef
           </button>
           {pagaConStripe && (sus.cancelaAlFinal
             ? <button className="min-h-[44px] px-4 rounded-full bg-primary text-primary-foreground font-semibold" onClick={() => cancelar(false)} disabled={!!ocupado} data-testid="button-reactivar-plan">No cancelar</button>
-            : <button className="min-h-[44px] px-4 rounded-full text-red-700 font-semibold" onClick={() => cancelar(true)} disabled={!!ocupado} data-testid="button-cancelar-plan">Cancelar plan</button>)}
+            : <button className="min-h-[44px] px-4 rounded-full text-red-700 font-semibold" onClick={() => setEncuesta({ motivo: "", comentario: "" })} disabled={!!ocupado} data-testid="button-cancelar-plan">Cancelar plan</button>)}
         </div>
       )}
 

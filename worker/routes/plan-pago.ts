@@ -1,3 +1,4 @@
+import { esMotivoCancelacion, textoMotivo } from "@shared/motivos-cancelacion";
 // Pago del plan con Stripe: el dueño elige su plan en Configuración → Mi plan (Checkout de Stripe),
 // lo cambia en la misma suscripción (Stripe prorratea), gestiona su tarjeta en el portal de Stripe
 // o lo cancela al final del período. Y el webhook que mantiene todo al día. Adaptado de FoodPOS.
@@ -133,10 +134,19 @@ for (const [ruta, cancelar] of [["cancelar", true], ["reactivar", false]] as con
     if (!C.key) return c.json({ error: SIN_STRIPE }, 503);
     const sus = await suscripcionDelAmbiente(db, Number(c.req.param("id")), C.modo);
     if (!sus?.stripeSuscripcion || sus.estado === "cancelada") return c.json({ error: "No tienes un plan pagado activo." }, 409);
+    // Encuesta corta al cancelar: el motivo queda en Stripe (cancellation_details) y en la bitácora.
+    const body = cancelar ? (((await c.req.json().catch(() => null)) || {}) as Record<string, unknown>) : {};
+    const motivo = esMotivoCancelacion(body.motivo) ? body.motivo : null;
+    const comentario = typeof body.comentario === "string" ? body.comentario.trim().slice(0, 500) : "";
     try {
-      const sub = await stripeApi<any>(C.key, "POST", `/subscriptions/${sus.stripeSuscripcion}`, { cancel_at_period_end: cancelar });
+      const sub = await stripeApi<any>(C.key, "POST", `/subscriptions/${sus.stripeSuscripcion}`, {
+        cancel_at_period_end: cancelar,
+        ...(cancelar && (motivo || comentario) ? { cancellation_details: { ...(motivo ? { feedback: motivo } : {}), ...(comentario ? { comment: comentario } : {}) } } : {}),
+      });
       await sincronizarSus(db, sub, C.modo);
-      c.set("bitacoraDetalle", cancelar ? "Canceló el plan al final del período" : "Deshizo la cancelación del plan");
+      c.set("bitacoraDetalle", cancelar
+        ? `Canceló el plan al final del período${motivo ? ` · motivo: ${textoMotivo(motivo)}` : ""}${comentario ? ` · «${comentario}»` : ""}`
+        : "Deshizo la cancelación del plan");
       return c.json({ ok: true, cancelaAlFinal: cancelar });
     } catch (e) { return errorStripe(c, e); }
   });

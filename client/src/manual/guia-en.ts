@@ -56,7 +56,10 @@ export const EN: Record<ClaveManual, ManualEN> = {
           "Your delivery people and their status. From here you can put them on a break.",
         ],
         pasos: ["Open «Inicio» when you start the day.", "If the yellow notice shows up, confirm those orders first.", "Make sure you have delivery people available before orders arrive."],
-        tips: ["Today's sales use your country's time, not the server's."],
+        tips: [
+          "Today's sales use your country's time, not the server's.",
+          "If your colmado is new, the «Primer día» (first day) list shows at the top: logo, map, payment methods, first product, delivery person and your first order. Each step ticks itself when you do it; close it with the ×.",
+        ],
       },
       pedidos: {
         titulo: "Orders: the day's board",

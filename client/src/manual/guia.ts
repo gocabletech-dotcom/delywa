@@ -99,7 +99,10 @@ export const GUIA: Record<ClaveManual, Manual> = {
           ['[data-testid^="delivery-"]', "Tus repartidores y su estado. Desde aquí puedes ponerlos en descanso."],
         ],
         pasos: ["Abre Inicio al empezar el día.", "Si sale el aviso amarillo, confirma esos pedidos primero.", "Revisa que tengas repartidores disponibles antes de que lleguen los pedidos."],
-        tips: ["Las ventas de hoy se cuentan con la hora de tu país, no con la del servidor."],
+        tips: [
+          "Las ventas de hoy se cuentan con la hora de tu país, no con la del servidor.",
+          "Si tu colmado es nuevo, arriba sale la lista «Primer día»: logo, mapa, formas de pago, primer producto, repartidor y tu primer pedido. Cada paso se marca solo cuando lo haces; la puedes cerrar con la ×.",
+        ],
       },
       {
         id: "pedidos", icono: "package", titulo: "Pedidos: el tablero del día", ruta: "pedidos", cap: "pedidos",

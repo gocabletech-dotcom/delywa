@@ -186,7 +186,18 @@ describe("elegir y pagar el plan", () => {
   });
 
   it("cancelar al final del período y deshacerlo; el portal de la tarjeta", async () => {
-    expect((await dueno.request("POST", `/api/colmados/${negocio.id}/plan/cancelar`)).json.cancelaAlFinal).toBe(true);
+    expect((await dueno.request("POST", `/api/colmados/${negocio.id}/plan/cancelar`, { motivo: "too_expensive", comentario: "Vendo poco en diciembre" })).json.cancelaAlFinal).toBe(true);
+    // El motivo de la encuesta llega a Stripe y queda en la bitácora.
+    const pedido = llamadas.find((l) => l.ruta.startsWith("/subscriptions/") && l.metodo === "POST")!;
+    expect(pedido.params.get("cancellation_details[feedback]")).toBe("too_expensive");
+    expect(pedido.params.get("cancellation_details[comment]")).toBe("Vendo poco en diciembre");
+    const { bitacora } = await import("@shared/schema");
+    const filas = await t.db.select().from(bitacora);
+    expect(filas.some((f) => (f.detalle ?? "").includes("motivo: Me sale muy caro"))).toBe(true);
+    // Un motivo que no existe no se manda.
+    llamadas.length = 0;
+    await dueno.request("POST", `/api/colmados/${negocio.id}/plan/cancelar`, { motivo: "<script>" });
+    expect(llamadas.find((l) => l.ruta.startsWith("/subscriptions/"))!.params.get("cancellation_details[feedback]")).toBeNull();
     expect((await dueno.request("GET", `/api/colmados/${negocio.id}/suscripcion`)).json.pago.suscripcion.cancelaAlFinal).toBe(true);
     expect((await dueno.request("POST", `/api/colmados/${negocio.id}/plan/reactivar`)).json.cancelaAlFinal).toBe(false);
     const p = await dueno.request("POST", `/api/colmados/${negocio.id}/plan/portal`);

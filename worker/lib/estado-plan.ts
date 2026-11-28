@@ -4,8 +4,8 @@
 //   suspendida  → «modo limitado»: el panel abre solo para elegir plan, y la tienda, el chat, el bot y el
 //                 mostrador no reciben pedidos nuevos. Ningún dato se borra.
 // La cortesía nunca vence. Las sucursales siguen al negocio principal.
-import { eq } from "drizzle-orm";
-import { avisosEnviados, colmados, planes, users, type Colmado, type Plan } from "@shared/schema";
+import { and, eq, inArray, isNotNull } from "drizzle-orm";
+import { avisosEnviados, colmados, planes, suscripciones, users, type Colmado, type Plan } from "@shared/schema";
 import type { Env } from "../env";
 import type { Db } from "../db";
 import { boton, correoListo, enviarCorreo, escHtml, plantillaCorreo, SOPORTE } from "./correo";
@@ -65,6 +65,50 @@ export async function revisarPlanes(env: Env, db: Db, ahora = new Date()): Promi
     if (nuevo && c.estadoSuscripcion !== nuevo) await db.update(colmados).set({ estadoSuscripcion: nuevo }).where(eq(colmados.id, c.id));
   }
   return cambios;
+}
+
+export const DIAS_ANTES_SIN_TARJETA = 3;
+
+export type PorVencer = { id: number; nombre: string; whatsapp: string | null; vence: string; dias: number; enGracia: boolean; prueba: boolean };
+
+/**
+ * Negocios principales activos que vencen en 3 días o menos (o ya están en gracia) y no tienen
+ * una suscripción de Stripe que se vaya a renovar: a esos hay que llamarlos para venderles el plan.
+ */
+export async function porVencerSinTarjeta(db: Db, ahora = new Date()): Promise<PorVencer[]> {
+  const filas = await db.select({ c: colmados, plan: planes }).from(colmados).leftJoin(planes, eq(planes.id, colmados.planId));
+  const conTarjeta = new Set((await db.select({ id: suscripciones.colmadoId }).from(suscripciones).where(and(
+    isNotNull(suscripciones.stripeSuscripcion), inArray(suscripciones.estado, ["activa", "atrasada"]), eq(suscripciones.cancelaAlFinal, false),
+  ))).map((s) => s.id));
+  const lista: PorVencer[] = [];
+  for (const { c, plan } of filas) {
+    if (c.negocioPrincipalId || c.estado !== "activo" || c.cortesia || conTarjeta.has(c.id)) continue;
+    const fin = finDelPlan(c, plan);
+    if (!fin) continue;
+    const dias = Math.ceil((fin.getTime() - ahora.getTime()) / DIA);
+    const enGracia = estadoSegunFecha(fin, false, ahora) === "en_gracia";
+    if (dias > DIAS_ANTES_SIN_TARJETA || (dias < 0 && !enGracia)) continue;
+    lista.push({ id: c.id, nombre: c.nombre, whatsapp: c.whatsappNumero ?? null, vence: fin.toISOString(), dias, enGracia, prueba: !!plan?.esTrial });
+  }
+  return lista.sort((a, b) => a.dias - b.dias);
+}
+
+/** Correo a la plataforma, una vez por negocio y fecha de vencimiento (cron de cada hora). */
+export async function avisarPorVencerSinTarjeta(env: Env, db: Db, ahora = new Date()): Promise<number> {
+  const lista = await porVencerSinTarjeta(db, ahora);
+  if (!lista.length || !correoListo(env)) return 0;
+  const nuevos: PorVencer[] = [];
+  for (const n of lista) {
+    const [fila] = await db.insert(avisosEnviados).values({ clave: `vence-sin-tarjeta:${n.id}:${n.vence.slice(0, 10)}` }).onConflictDoNothing().returning();
+    if (fila) nuevos.push(n);
+  }
+  if (!nuevos.length) return 0;
+  const admins = await db.select({ email: users.email }).from(users).where(eq(users.role, "platform_admin"));
+  const filasHtml = nuevos.map((n) => `<li><b>${escHtml(n.nombre)}</b>: ${n.enGracia ? "ya está en gracia" : `vence el ${fechaCorta(new Date(n.vence))}`}${n.prueba ? " (prueba gratis)" : ""}${n.whatsapp ? ` · <a href="https://wa.me/${escHtml(n.whatsapp.replace(/\D/g, ""))}">WhatsApp ${escHtml(n.whatsapp)}</a>` : ""}</li>`).join("");
+  const titulo = `${nuevos.length} negocio${nuevos.length === 1 ? "" : "s"} por vencer sin tarjeta`;
+  const html = plantillaCorreo(titulo, `<p>Estos negocios todavía no han elegido un plan con tarjeta. Es buen momento para llamarlos:</p><ul>${filasHtml}</ul>${boton("Ver en Salud", `${base(env)}/admin/platform?seccion=salud`)}`);
+  for (const a of admins) if (a.email) await enviarCorreo(env, { para: a.email, asunto: `Delywa: ${titulo}`, html }).catch(() => undefined);
+  return nuevos.length;
 }
 
 const base = (env: Env) => (env.PUBLIC_URL || "https://delywa.com").replace(/\/+$/, "");

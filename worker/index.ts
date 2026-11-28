@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { erroresWebRoutes } from "./routes/errores-web";
+import { primerDiaRoutes } from "./routes/primer-dia";
 import { cifrarSecretosPendientes } from "./lib/secretos";
 import { sql } from "drizzle-orm";
 import type { AppEnv, Env } from "./env";
@@ -39,7 +40,7 @@ import { planPagoRoutes } from "./routes/plan-pago";
 import { ingresosRoutes } from "./routes/ingresos";
 import { avisarAlRepartidor, repartirOfertas } from "./lib/push";
 import { cerrarPeriodosVencidos } from "./lib/ganancias-delivery";
-import { revisarPlanes } from "./lib/estado-plan";
+import { avisarPorVencerSinTarjeta, revisarPlanes } from "./lib/estado-plan";
 import { getColmado, getColmadoTimezone } from "./storage/colmados";
 import { enlaceChat } from "@shared/subdominio";
 import { urlPublica } from "./lib/mensajeria";
@@ -81,6 +82,7 @@ app.use("/api/*", sessionMiddleware);
 app.use("/api/*", avisarCambios);
 app.use("/api/*", bitacoraCambios);
 app.route("/", erroresWebRoutes);
+app.route("/", primerDiaRoutes);
 app.route("/", authRoutes);
 app.route("/", userRoutes);
 app.route("/", negocioRoutes);
@@ -151,7 +153,10 @@ export default {
         });
       }
       // Cada hora: estado del plan de cada negocio (gracia de 3 días y modo limitado).
-      if (primeraVuelta) await revisarPlanes(env, getDb(env.DB));
+      if (primeraVuelta) {
+        await revisarPlanes(env, getDb(env.DB));
+        await avisarPorVencerSinTarjeta(env, getDb(env.DB)).catch((e) => console.error("[planes] por vencer", e instanceof Error ? e.message : e));
+      }
       // 14:00 UTC (10:00 a.m. en RD): aviso de fin de prueba gratis.
       if (hora === 14 && primeraVuelta) await avisosFinDePrueba(env);
     })().catch((err) => console.error("[cron] Tarea diaria falló:", err instanceof Error ? err.message : err)));

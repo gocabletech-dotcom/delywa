@@ -144,7 +144,8 @@ type MetodosPago = {
   fechaModificacion: string;
 };
 
-type Seccion = "plan" | "datos" | "imagen" | "ubicacion" | "horario" | "delivery" | "pagos" | "chat" | "preguntas" | "aprendido" | "impresora" | "avisos" | "mensajes" | "bot" | "canales";
+const SECCIONES = ["plan", "datos", "imagen", "ubicacion", "horario", "delivery", "pagos", "chat", "preguntas", "aprendido", "impresora", "avisos", "mensajes", "bot", "canales"] as const;
+type Seccion = (typeof SECCIONES)[number];
 
 export default function SettingsPage() {
   const { user, isLoading: authLoading, isAuthenticated, logout } = useAuth();
@@ -182,7 +183,11 @@ export default function SettingsPage() {
     paisId: "",
   });
 
-  const [seccion, setSeccion] = useState<Seccion>(() => (new URLSearchParams(window.location.search).get("seccion") === "plan" ? "plan" : "datos"));
+  // ?seccion=<clave> abre esa sección (lo usan «Mi plan» y la lista «Primer día» de Inicio).
+  const [seccion, setSeccion] = useState<Seccion>(() => {
+    const q = new URLSearchParams(window.location.search).get("seccion");
+    return (SECCIONES as readonly string[]).includes(q ?? "") ? (q as Seccion) : "datos";
+  });
   const [buscarAjuste, setBuscarAjuste] = useState("");
 
   const { data: roleData } = useQuery({

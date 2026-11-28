@@ -228,7 +228,11 @@ export default function PlatformAdminPage() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   
-  const [activeSection, setActiveSection] = useState<SectionType>("negocios");
+  // ?seccion=salud (enlace de los correos de la plataforma) abre esa sección.
+  const [activeSection, setActiveSection] = useState<SectionType>(() => {
+    const q = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("seccion") : null;
+    return (q === "salud" || q === "ingresos" || q === "solicitudes" ? q : "negocios") as SectionType;
+  });
   
   const [expandedNegocio, setExpandedNegocio] = useState<number | null>(null);
   const [showCreateDialog, setShowCreateDialog] = useState(false);

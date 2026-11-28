@@ -6,6 +6,7 @@ import type { AppEnv } from "../env";
 import { getDb } from "../db";
 import { requireAdmin, requireAuth } from "../lib/auth";
 import { consumoDeHoy, cupoDiario } from "../lib/cupo-ia";
+import { porVencerSinTarjeta } from "../lib/estado-plan";
 
 export const D1_TOPE_MB = 500;
 export const COLMADOS_PARA_PAGO = 10;
@@ -70,6 +71,8 @@ saludRoutes.get("/api/admin/salud", async (c) => {
   if (baseMb && baseMb >= D1_TOPE_MB * 0.8) avisos.push(`La base ocupa ${baseMb} MB de ${D1_TOPE_MB} MB del plan gratis.`);
   const nActivos = contar(negocios).activo ?? 0;
   if (nActivos >= COLMADOS_PARA_PAGO) avisos.push(`Hay ${nActivos} negocios activos: con este número el cupo gratis de IA se acaba temprano. Considera Workers de pago (US$5 al mes).`);
+  const vencen = await porVencerSinTarjeta(db);
+  if (vencen.length) avisos.push(`${vencen.length} negocio(s) vencen en 3 días o menos sin tarjeta. Llámalos (lista abajo).`);
   const pendientes = contar(negocios).pendiente_revision ?? 0;
   if (pendientes) avisos.push(`${pendientes} negocio(s) esperando aprobación en Solicitudes.`);
 
@@ -83,6 +86,7 @@ saludRoutes.get("/api/admin/salud", async (c) => {
     ia: { neuronas: Math.round(ia.neuronas), cupo, llamadasTexto: ia.llamadasTexto, notasDeVoz: ia.notasDeVoz, sinCupo: ia.sinCupo },
     respaldo: respaldo ? { dia: respaldo.dia, estado: respaldo.estado, filas: respaldo.filas } : null,
     base: { mb: baseMb, topeMb: D1_TOPE_MB },
+    porVencerSinTarjeta: vencen,
     avisos,
   });
 });
