@@ -1,13 +1,14 @@
 import { useSuscripcion, tiene } from "@/lib/plan";
 import { PlanTerminado, SinFuncionEnPlan } from "@/components/negocio/RequierePlan";
 import type { ClaveFuncion } from "@shared/funciones-plan";
-import { useState, ReactNode } from "react";
+import { useEffect, useState, ReactNode } from "react";
 import { CambiarClave } from "@/components/CambiarClave";
 import { formatDominicanDateTime } from "@/lib/date-utils";
 import { VERSION_APP } from "@/version";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { useSubirVentasPendientes } from "@/lib/ventas-sin-internet";
+import { prepararSinInternet } from "@/lib/preparar-sin-internet";
 import { Link, useLocation } from "wouter";
 import {
   MessageCircle, Truck, Package, DollarSign, TrendingUp,
@@ -61,6 +62,12 @@ export default function NegocioLayout({
   // Ventas de mostrador hechas sin internet: se suben solas al volver la señal, desde cualquier pantalla.
   const { toast: avisar } = useToast();
   const qcVentas = useQueryClient();
+  // Deja el mostrador listo para abrir sin internet (una vez por versión, con señal y sin apuro).
+  useEffect(() => {
+    if (!colmadoId) return;
+    const t = window.setTimeout(() => { void prepararSinInternet(colmadoId); }, 4000);
+    return () => window.clearTimeout(t);
+  }, [colmadoId]);
   useSubirVentasPendientes((r) => {
     if (r.subidas) avisar({ title: `Se subieron ${r.subidas} venta${r.subidas === 1 ? "" : "s"} hechas sin internet` });
     if (r.rechazadas) avisar({ title: "Una venta sin internet no se pudo subir", description: "Ábrela en Venta de mostrador para ver por qué.", variant: "destructive" });

@@ -518,7 +518,7 @@ export const GUIA: Record<ClaveManual, Manual> = {
         tips: [
           "Las ventas de mostrador no salen en el tablero de Pedidos: ya están entregadas.",
           "Si cobras «fiado», elige el cliente y se le suma a su cuenta en Fiado.",
-          "Si se va el internet, sigue vendiendo con la página abierta: la venta se guarda en el aparato y se sube sola cuando vuelve la señal, sin cobrarse dos veces. El fiado necesita internet.",
+          "Si se va el internet, sigue vendiendo: la venta se guarda en el aparato y se sube sola cuando vuelve la señal, sin cobrarse dos veces. Si ya abriste el panel con internet en ese aparato, el mostrador abre aunque no haya señal (hasta 7 días). El fiado necesita internet.",
         ],
       },
       {
