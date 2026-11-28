@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { and, desc, eq, inArray } from "drizzle-orm";
-import { aceptacionesLegales, colmados, paises, tiposNegocioCatalogo, users } from "@shared/schema";
+import { aceptacionesLegales, colmados, paises, planes as tablaPlanes, tiposNegocioCatalogo, users } from "@shared/schema";
 import type { AppEnv } from "../env";
 import { getDb } from "../db";
 import { requireAdmin, requireAuth } from "../lib/auth";
@@ -204,6 +204,21 @@ registroRoutes.get("/api/admin/solicitudes-negocio", requireAuth, requireAdmin, 
   })));
 });
 
+const DIA_MS = 86_400_000;
+
+/**
+ * La prueba gratis empieza el día que la plataforma aprueba el negocio, no el día que se registró:
+ * mientras está en revisión no puede entrar. Nunca acorta una fecha que ya era más larga.
+ */
+export async function empezarPruebaAlAprobar(db: ReturnType<typeof getDb>, colmadoId: number, ahora = new Date()) {
+  const [fila] = await db.select({ venc: colmados.fechaVencimiento, cortesia: colmados.cortesia, plan: tablaPlanes })
+    .from(colmados).leftJoin(tablaPlanes, eq(tablaPlanes.id, colmados.planId)).where(eq(colmados.id, colmadoId));
+  if (!fila?.plan?.esTrial || fila.cortesia) return;
+  const nuevo = new Date(ahora.getTime() + (fila.plan.duracionDias || 14) * DIA_MS);
+  const vence = fila.venc && new Date(fila.venc).getTime() > nuevo.getTime() ? new Date(fila.venc) : nuevo;
+  await db.update(colmados).set({ fechaInicioPlan: ahora, fechaVencimiento: vence, estadoSuscripcion: "activa" }).where(eq(colmados.id, colmadoId));
+}
+
 /** Activar (lo enciende) o rechazar (queda apagado, sin borrar nada). */
 registroRoutes.post("/api/admin/solicitudes-negocio/:id/:accion", requireAuth, requireAdmin, async (c) => {
   const id = Number(c.req.param("id"));
@@ -215,6 +230,7 @@ registroRoutes.post("/api/admin/solicitudes-negocio/:id/:accion", requireAuth, r
     .where(and(eq(colmados.id, id), inArray(colmados.estado, [ESTADO_EN_REVISION, ESTADO_RECHAZADO])))
     .returning({ id: colmados.id, estado: colmados.estado, nombre: colmados.nombre, ownerUserId: colmados.ownerUserId });
   if (!actualizado) return c.json({ error: "Ese negocio no está pendiente de revisión" }, 404);
+  if (accion === "activar") await empezarPruebaAlAprobar(db, id);
   // Al aprobarlo, se le avisa al dueño por correo que ya puede entrar.
   let correoEnviado = false;
   if (accion === "activar" && correoListo(c.env) && actualizado.ownerUserId) {

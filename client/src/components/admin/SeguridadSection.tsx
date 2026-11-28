@@ -81,7 +81,7 @@ function ErroresLista() {
           <div className="divide-y text-sm">
             {data.map((e) => (
               <div key={e.id} className="py-2">
-                <div className="flex flex-wrap justify-between gap-2"><span className="font-medium">{e.metodo} {e.ruta}</span><span className="text-xs text-gray-400">{fecha(e.fecha)}</span></div>
+                <div className="flex flex-wrap justify-between gap-2"><span className="font-medium">{e.metodo === "WEB" ? "Navegador ·" : e.metodo} {e.ruta}</span><span className="text-xs text-gray-400">{fecha(e.fecha)}</span></div>
                 <p className="text-xs text-red-700">{e.mensaje}</p>
                 <p className="text-xs text-gray-400">ref {e.ref}</p>
               </div>

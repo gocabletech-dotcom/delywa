@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { erroresWebRoutes } from "./routes/errores-web";
 import { cifrarSecretosPendientes } from "./lib/secretos";
 import { sql } from "drizzle-orm";
 import type { AppEnv, Env } from "./env";
@@ -79,6 +80,7 @@ app.use("/api/*", mismoOrigen);
 app.use("/api/*", sessionMiddleware);
 app.use("/api/*", avisarCambios);
 app.use("/api/*", bitacoraCambios);
+app.route("/", erroresWebRoutes);
 app.route("/", authRoutes);
 app.route("/", userRoutes);
 app.route("/", negocioRoutes);

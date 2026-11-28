@@ -1,4 +1,3 @@
-import { planDe } from "../lib/plan";
 import { codigoSeguimientoValido } from "../lib/seguimiento";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -21,7 +20,7 @@ import { getAccessibleColmadoIds } from "../storage/users";
 import { getPlan } from "../storage/catalogos";
 import { getClientesByColmado, getChatWebSessionByPedidoId, getConversacionByCliente, getOrCreateConversacion, addMensaje } from "../storage/conversaciones";
 import {
-  contarConfirmadosHoy, claimTransicionEstado, confirmarPagoTransferencia, confirmarPedido, convertirAPickup, deletePedido,
+  claimTransicionEstado, confirmarPagoTransferencia, confirmarPedido, convertirAPickup, deletePedido,
   entregarVueltoAlDelivery, fusionarPedidos, getDeliveryById, getPedidoById, getPedidosByColmado, getPedidosEntre, getPedidosRecientes, getVueltosLog, leerProductos,
   marcarRetornoRecibido, registrarEnVentas, reenviarRetorno, updateMetodoPago, updatePedidoCoordenadas, updatePedidoEstado, updatePedidoProductos,
   updateProductosYTotalConfirmado, updateVuelto, ESTADOS_TERMINALES, type Sustitucion,
@@ -291,11 +290,6 @@ function lineasProductos(productos: any[], simbolo: string): string {
   }).join("\n");
 }
 
-function recomendacionPlan(nombre: string): string {
-  const n = nombre.toLowerCase();
-  if (n.includes("full")) return "Escríbenos a soporte@delywa.com para aumentar tu límite de pedidos.";
-  return "Con el plan Full no tienes límite de pedidos. Cámbialo en Configuración → Mi plan.";
-}
 
 /**
  * El negocio confirma el total y, si hace falta, propone sustituciones.
@@ -318,17 +312,8 @@ pedidoRoutes.post("/api/pedidos/:id/confirmar", requireAuth, async (c) => {
   if (!colmado) return c.json({ error: "Colmado no encontrado" }, 404);
   const simbolo = await moneda(db, colmado);
 
-  const vigente = await planDe(db, colmado.id); // plan del principal; la cortesía no tiene límite
-  const plan = vigente?.cortesia ? null : vigente?.plan;
-  if (plan?.limitePedidosDiarios) {
-    const confirmadosHoy = await contarConfirmadosHoy(db, colmado.id, await getColmadoTimezone(db, colmado), pedido.id);
-    if (confirmadosHoy >= plan.limitePedidosDiarios) {
-      return c.json({
-        error: `Has alcanzado el límite de ${plan.limitePedidosDiarios} pedidos diarios de tu plan "${plan.nombre}". ${recomendacionPlan(plan.nombre)}`,
-        limitExceeded: true, planNombre: plan.nombre, limite: plan.limitePedidosDiarios, actual: confirmadosHoy,
-      }, 403);
-    }
-  }
+  // El límite de pedidos del día se revisa al recibir el pedido (lib/limite-pedidos.ts), no aquí:
+  // un pedido que ya entró siempre se puede confirmar.
 
   const productos = Array.isArray(productosActualizados) && productosActualizados.length ? productosActualizados : leerProductos(pedido.productos);
   const sustitucionesConEstado: Sustitucion[] = (Array.isArray(sustituciones) ? sustituciones : [])

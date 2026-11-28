@@ -328,21 +328,33 @@ describe("chat web, pagos y límites", () => {
     expect(await t.db.select().from(whatsappMensajes)).not.toHaveLength(0);
   });
 
-  it("respeta el límite diario de pedidos del plan", async () => {
-    await t.db.update(planes).set({ limitePedidosDiarios: 1 }).where(eq(planes.id, 1));
-    const [p] = await t.db.insert(pedidos).values({
-      colmadoId: otro.id, clienteNombre: "C", clienteWhatsapp: "18098880000", clienteUbicacion: "Calle 4", productos: "[]",
-      total: "0", montoPago: "0", estado: "pendiente_confirmacion",
-    }).returning();
-    const [q] = await t.db.insert(pedidos).values({
-      colmadoId: otro.id, clienteNombre: "D", clienteWhatsapp: "18098880001", clienteUbicacion: "Calle 5", productos: "[]",
-      total: "0", montoPago: "0", estado: "pendiente_confirmacion",
-    }).returning();
+  it("el límite diario se revisa al recibir el pedido, por negocio, y nunca traba la confirmación", async () => {
+    const [antes] = await t.db.select().from(planes).where(eq(planes.id, 1));
+    await t.db.update(planes).set({ limitePedidosDiarios: 2, esTrial: false }).where(eq(planes.id, 1));
+    await t.db.update(colmados).set({ planId: 1, cortesia: false }).where(eq(colmados.id, otro.id));
+    const base = { clienteUbicacion: "Calle 4", productos: "[]", total: "0", montoPago: "0" };
+    const [p] = await t.db.insert(pedidos).values({ ...base, colmadoId: otro.id, clienteNombre: "C", clienteWhatsapp: "18098880000", estado: "pendiente_confirmacion" }).returning();
+    // Mostrador y cancelados no cuentan.
+    await t.db.insert(pedidos).values({ ...base, colmadoId: otro.id, clienteNombre: "M", clienteWhatsapp: "", estado: "entregado", origen: "mostrador" });
+    await t.db.insert(pedidos).values({ ...base, colmadoId: otro.id, clienteNombre: "X", clienteWhatsapp: "18098880009", estado: "cancelado" });
+    const { usoPedidosHoy } = await import("../lib/limite-pedidos");
+    const [fila] = await t.db.select().from(colmados).where(eq(colmados.id, otro.id));
+    const previos = (await usoPedidosHoy(t.db, fila))!.usados;
+    expect(previos).toBeGreaterThanOrEqual(1);
+    // Llenar el día hasta el tope.
+    await t.db.update(planes).set({ limitePedidosDiarios: previos + 1 }).where(eq(planes.id, 1));
+    const [q] = await t.db.insert(pedidos).values({ ...base, colmadoId: otro.id, clienteNombre: "D", clienteWhatsapp: "18098880001", estado: "pendiente_confirmacion" }).returning();
+    // Los dos pedidos que ya entraron se confirman sin problema.
     expect((await ajeno.request("POST", `/api/pedidos/${p.id}/confirmar`, { totalConfirmado: 100 })).status).toBe(200);
-    const bloqueado = await ajeno.request("POST", `/api/pedidos/${q.id}/confirmar`, { totalConfirmado: 100 });
-    expect(bloqueado.status).toBe(403);
-    expect(bloqueado.json).toMatchObject({ limitExceeded: true, limite: 1, actual: 1 });
-    await t.db.update(planes).set({ limitePedidosDiarios: null }).where(eq(planes.id, 1));
+    expect((await ajeno.request("POST", `/api/pedidos/${q.id}/confirmar`, { totalConfirmado: 100 })).status).toBe(200);
+    // Uno nuevo por el menú ya no entra, y el mensaje no habla del plan.
+    const nuevo = await t.client().request("POST", "/api/menu-grafico/pedido", {
+      colmadoId: otro.id, clienteNombre: "E", clienteWhatsapp: "18098880002", tipoEntrega: "pickup", productos: [{ nombre: "Pan", cantidad: 1, precio: 10 }],
+    });
+    expect(nuevo.status).toBe(409);
+    expect(nuevo.json.error).toContain("no puede tomar más pedidos");
+    expect(nuevo.json.error).not.toContain("plan");
+    await t.db.update(planes).set({ limitePedidosDiarios: antes.limitePedidosDiarios, esTrial: antes.esTrial }).where(eq(planes.id, 1));
   });
 });
 

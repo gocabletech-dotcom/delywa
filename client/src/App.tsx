@@ -18,6 +18,7 @@ function lazyConReintento<T extends ComponentType<any>>(cargar: () => Promise<{ 
   }).then((m) => { sessionStorage.removeItem("delywa-recarga-version"); return m; }));
 }
 import { queryClient } from "./lib/queryClient";
+import { AlgoSalioMal } from "@/components/AlgoSalioMal";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -171,7 +172,9 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <Toaster />
-        <Router />
+        <AlgoSalioMal>
+          <Router />
+        </AlgoSalioMal>
       </TooltipProvider>
     </QueryClientProvider>
   );

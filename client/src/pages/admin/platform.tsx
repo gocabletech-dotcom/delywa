@@ -1582,7 +1582,7 @@ export default function PlatformAdminPage() {
                   <p className="text-xs text-slate-400">slug: {plan.slug}</p>
                 </div>
                 <Badge variant={plan.activo ? "default" : "secondary"} className={plan.esTrial ? "bg-blue-100 text-blue-700" : plan.activo ? "bg-emerald-100 text-emerald-700" : ""}>
-                  {plan.esTrial ? "Trial" : plan.activo ? "Activo" : "Inactivo"}
+                  {plan.esTrial ? "Gratis (prueba)" : plan.activo ? "Activo" : "Inactivo"}
                 </Badge>
               </div>
 

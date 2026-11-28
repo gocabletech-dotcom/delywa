@@ -1,3 +1,4 @@
+import { usoPedidosHoy } from "../lib/limite-pedidos";
 import { Hono } from "hono";
 import { fromZodError } from "zod-validation-error";
 import { insertPlanSchema, type Plan } from "@shared/schema";
@@ -154,6 +155,8 @@ catalogoRoutes.get("/api/colmados/:colmadoId/suscripcion", requireAuth, requireB
     expirado: fechaFin ? diasRestantes <= 0 : false,
     estadoSuscripcion: colmado.estadoSuscripcion || "activa",
     fechaVencimiento: colmado.fechaVencimiento || null,
+    /** Pedidos de hoy frente al límite del plan (null = sin límite). */
+    usoPedidos: await usoPedidosHoy(db, colmado).then((u) => u && { usados: u.usados, limite: u.limite }),
   });
 });
 

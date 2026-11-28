@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { AvisosInicio } from "@/components/negocio/AvisosInicio";
+import { AvisoLimitePedidos } from "@/components/negocio/AvisoLimitePedidos";
 import {
   Truck,
   Package,
@@ -364,6 +365,7 @@ export default function Dashboard() {
             </div>
           </Link>
         )}
+        {colmadoId && <AvisoLimitePedidos colmadoId={colmadoId} />}
         {colmadoId && <AvisosInicio colmadoId={colmadoId} />}
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-2 sm:gap-4 mb-4 sm:mb-6">
           {stats.map((stat, i) => (

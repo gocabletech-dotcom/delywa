@@ -2,7 +2,7 @@
 // Pruebas con D1 local en memoria y datos inventados: nunca se toca la base real.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
-import { aceptacionesLegales, colmados, paises, users } from "@shared/schema";
+import { aceptacionesLegales, colmados, paises, planes, users } from "@shared/schema";
 import { createTestApp } from "./helpers";
 import { createUser } from "../storage/users";
 import { telefonoConPais } from "../routes/registro";
@@ -133,5 +133,27 @@ describe("revisión por la plataforma", () => {
     expect((await admin.request("POST", `/api/admin/solicitudes-negocio/${s.id}/activar`)).status).toBe(404);
     const [n] = await t.db.select().from(colmados).where(eq(colmados.id, s.id));
     expect((await t.client().request("GET", `/api/chat-web/colmado/${n.slug}`)).status).toBe(200);
+    // La prueba empieza el día de la aprobación.
+    expect(n.fechaInicioPlan).toBeTruthy();
+    expect(Math.abs(new Date(n.fechaInicioPlan!).getTime() - Date.now())).toBeLessThan(60_000);
+    expect(new Date(n.fechaVencimiento!).getTime()).toBeGreaterThan(Date.now() + 13 * 86_400_000);
+  });
+
+  it("al aprobar, la prueba empieza ese día y nunca se acorta", async () => {
+    const { empezarPruebaAlAprobar } = await import("../routes/registro");
+    const [plan] = await t.db.select().from(planes).where(eq(planes.esTrial, true));
+    const [c1] = await t.db.select().from(colmados).limit(1);
+    const dia = 86_400_000, ahora = new Date("2026-12-01T12:00:00Z");
+    // Se registró hace 20 días: vencía en 10. Al aprobar hoy, vence en los días del plan desde hoy.
+    await t.db.update(colmados).set({ planId: plan.id, cortesia: false, fechaVencimiento: new Date(ahora.getTime() - 10 * dia) }).where(eq(colmados.id, c1.id));
+    await empezarPruebaAlAprobar(t.db, c1.id, ahora);
+    let [x] = await t.db.select().from(colmados).where(eq(colmados.id, c1.id));
+    expect(new Date(x.fechaVencimiento!).getTime()).toBe(ahora.getTime() + (plan.duracionDias || 14) * dia);
+    // Si ya tenía una fecha más larga, se queda con esa.
+    const larga = new Date(ahora.getTime() + 40 * dia);
+    await t.db.update(colmados).set({ fechaVencimiento: larga }).where(eq(colmados.id, c1.id));
+    await empezarPruebaAlAprobar(t.db, c1.id, ahora);
+    [x] = await t.db.select().from(colmados).where(eq(colmados.id, c1.id));
+    expect(new Date(x.fechaVencimiento!).getTime()).toBe(larga.getTime());
   });
 });

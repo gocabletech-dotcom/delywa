@@ -1,3 +1,4 @@
+import { avisarUsoPedidos, lleno, mensajeLleno, usoPedidosHoy } from "../lib/limite-pedidos";
 import { enModoLimitado } from "../lib/estado-plan";
 import { Hono, type Context } from "hono";
 import { and, asc, eq, sql } from "drizzle-orm";
@@ -179,6 +180,11 @@ menuGraficoRoutes.post("/api/menu-grafico/pedido", async (c) => {
   if (!colmado) return c.json({ error: "Negocio no encontrado" }, 404);
   if (colmado.estado !== "activo" || (await enModoLimitado(db, colmado))) {
     return c.json({ error: "Este negocio no está recibiendo pedidos en este momento." }, 409);
+  }
+  const usoHoy = await usoPedidosHoy(db, colmado);
+  if (lleno(usoHoy)) {
+    await avisarUsoPedidos(c.env, db, colmado, usoHoy).catch(() => undefined);
+    return c.json({ error: mensajeLleno(colmado) }, 409);
   }
 
   // Topes contra pedidos falsos: por teléfono y por conexión cada hora; pasado un número, verificación de robot.

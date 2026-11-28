@@ -431,7 +431,7 @@ function PlanForm({
           <Input
             value={formData.nombre || ""}
             onChange={(e) => setFormData((f) => ({ ...f, nombre: e.target.value }))}
-            placeholder="Ej: Básico"
+            placeholder="Ej: Colmado"
             data-testid="input-plan-nombre"
           />
         </div>

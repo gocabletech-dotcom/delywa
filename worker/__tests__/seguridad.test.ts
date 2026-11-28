@@ -240,3 +240,17 @@ describe("peticiones desde otra página", () => {
     expect((await c.request("POST", "/api/auth/logout", undefined, { Origin: "https://delywa.test" })).status).toBe(200);
   });
 });
+
+describe("errores del navegador", () => {
+  it("se guardan con origen web y tienen tope por conexión", async () => {
+    const r = await t.client().request("POST", "/api/errores/web", { mensaje: "Cannot read x of undefined", pila: "at Pedidos", ruta: "/negocio/pedidos", version: "2.67.0" });
+    expect(r.status).toBe(200);
+    const [e] = await t.db.select().from(errores).where(eq(errores.ref, r.json.ref));
+    expect(e).toMatchObject({ origen: "web", metodo: "WEB", ruta: "/negocio/pedidos" });
+    expect(e.mensaje).toContain("v2.67.0");
+    expect((await t.client().request("POST", "/api/errores/web", {})).status).toBe(400);
+    let ultimo = 200;
+    for (let i = 0; i < 12; i++) ultimo = (await t.client().request("POST", "/api/errores/web", { mensaje: `x${i}` })).status;
+    expect(ultimo).toBe(429);
+  });
+});

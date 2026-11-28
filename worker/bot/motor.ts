@@ -12,6 +12,7 @@ import { avisarNegocio } from "../lib/tiempo-real";
 import { getColmadoTimezone } from "../storage/colmados";
 import { addMensaje, getClienteByWhatsapp, updateConversacionPedidoEstado } from "../storage/conversaciones";
 import { createPedido, ESTADOS_TERMINALES } from "../storage/pedidos";
+import { avisarUsoPedidos, lleno, mensajeLleno, usoPedidosHoy } from "../lib/limite-pedidos";
 import { getMenuProductos } from "../storage/menu";
 import { avisarAlNegocio, avisarPedidoNuevo } from "../lib/push";
 import { ofertasVigentes } from "../routes/push";
@@ -201,6 +202,12 @@ function pedirPago(): Respuesta {
 }
 
 async function crearElPedido(c: Contexto, metodo: I.Pago, montoPago: number | null): Promise<Respuesta[]> {
+  // Tope de pedidos del día del plan: se avisa ANTES de crear el pedido, para que nunca quede trabado.
+  const uso = await usoPedidosHoy(c.db, c.colmado);
+  if (lleno(uso)) {
+    await avisarUsoPedidos(c.env, c.db, c.colmado, uso);
+    return [{ texto: mensajeLleno(c.colmado) }];
+  }
   const productos = productosDe(c.sesion);
   const casa = c.sesion.destinoGuardado === "Casa" ? await casaDe(c) : null;
   const latitud = casa ? casa.latitud : c.sesion.clienteLatitud ?? null;
@@ -228,6 +235,7 @@ async function crearElPedido(c: Contexto, metodo: I.Pago, montoPago: number | nu
     notas: "Pedido hecho en el chat de la página",
   } as any);
   await avisarPedidoNuevo(c.env, c.db, pedido);
+  if (uso) await avisarUsoPedidos(c.env, c.db, c.colmado, { ...uso, usados: uso.usados + 1 });
   await guardarSesion(c, { pedidoId: pedido.id, estado: "pedido_creado", estadoConversacion: "pedido_creado", metodoPagoSeleccionado: metodo, montoPagoCliente: montoPago ? String(montoPago) : null });
   // La última dirección usada queda en la ficha del cliente (el colmado la ve en su panel).
   let ofrecerCasa = false;

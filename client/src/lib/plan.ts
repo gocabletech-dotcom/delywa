@@ -29,6 +29,8 @@ export type DatosSuscripcion = {
   expirado: boolean;
   estadoSuscripcion: string;
   fechaVencimiento: string | null;
+  /** Pedidos de hoy frente al límite del plan (null = sin límite). */
+  usoPedidos?: { usados: number; limite: number } | null;
 };
 
 /** Plan del negocio (comparte la caché con el resto del panel). */

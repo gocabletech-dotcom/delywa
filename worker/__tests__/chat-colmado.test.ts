@@ -539,3 +539,27 @@ describe("sustitución de un producto en el chat de la página", () => {
   });
 });
 
+
+describe("límite de pedidos del día", () => {
+  it("al llegar al tope el bot no crea el pedido y le dice al cliente que llame, sin hablar del plan", async () => {
+    const { planes } = await import("@shared/schema");
+    const [antes] = await t.db.select().from(planes).where(eq(planes.id, 1));
+    const { usoPedidosHoy } = await import("../lib/limite-pedidos");
+    await t.db.update(planes).set({ esTrial: false, limitePedidosDiarios: 1_000 }).where(eq(planes.id, 1));
+    const [fila] = await t.db.select().from(colmados).where(eq(colmados.id, colmado.id));
+    const usados = (await usoPedidosHoy(t.db, fila))!.usados;
+    await t.db.update(planes).set({ limitePedidosDiarios: Math.max(usados, 1) }).where(eq(planes.id, 1));
+    if (usados === 0) await t.db.insert(pedidos).values({ colmadoId: colmado.id, clienteNombre: "Y", clienteWhatsapp: "1", clienteUbicacion: "x", productos: "[]", total: "0", montoPago: "0", estado: "pendiente" });
+    const cuantos = (await t.db.select().from(pedidos)).length;
+    const id = await abrir("8095550909", "Lisa");
+    await decir(id, "un aceite");
+    await decir(id, "eso es todo");
+    await c().request("POST", `/api/chat-colmado/sesion/${id}/ubicacion`, { latitude: 18.48, longitude: -69.9 });
+    const r = await decir(id, "💳 Tarjeta");
+    expect(textos(r)).toContain("no puede tomar más pedidos por aquí");
+    expect(textos(r)).toContain("18094440001");
+    expect(textos(r)).not.toMatch(/plan/i);
+    expect((await t.db.select().from(pedidos)).length).toBe(cuantos);
+    await t.db.update(planes).set({ esTrial: antes.esTrial, limitePedidosDiarios: antes.limitePedidosDiarios }).where(eq(planes.id, 1));
+  });
+});
