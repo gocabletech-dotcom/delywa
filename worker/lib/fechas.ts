@@ -64,3 +64,15 @@ export function claveAgrupacion(timeZone: string, date: Date, agrupacion: "dia" 
   if (agrupacion === "semana") base.setUTCDate(base.getUTCDate() - ((base.getUTCDay() + 6) % 7));
   return base.toISOString().slice(0, 10);
 }
+
+/** Fecha que resulta de sumar `n` días hábiles (lunes a viernes) a `desde`. No descuenta feriados. */
+export function sumarDiasHabiles(desde: Date, n: number): Date {
+  const f = new Date(desde.getTime());
+  let faltan = n;
+  while (faltan > 0) {
+    f.setUTCDate(f.getUTCDate() + 1);
+    const dia = f.getUTCDay();
+    if (dia !== 0 && dia !== 6) faltan--;
+  }
+  return f;
+}

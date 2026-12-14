@@ -17,6 +17,7 @@ import { SeguridadSection } from "@/components/admin/SeguridadSection";
 import { AsistentePaginaSection } from "@/components/admin/AsistentePaginaSection";
 import { IntegracionesSection } from "@/components/admin/IntegracionesSection";
 import { SolicitudesNegocioSection } from "@/components/admin/SolicitudesNegocioSection";
+import { PrivacidadSection } from "@/components/admin/PrivacidadSection";
 import { FacturacionElectronicaSection } from "@/components/admin/FacturacionElectronicaSection";
 import { JergaAprendidaPanel } from "@/components/admin/JergaAprendidaPanel";
 import { JergaSimple } from "@/components/admin/JergaSimple";
@@ -206,7 +207,7 @@ function whatsappPlaceholder(pais: { codigo: string; prefijoCelular: string } | 
   return `Ej: ${prefix}${getPhoneExample(pais.codigo)}`;
 }
 
-type SectionType = "tipos-negocio" | "plantillas-menu" | "planes" | "negocios" | "jerga" | "system-prompt" | "datos-conocimiento" | "delivery-prompt" | "productos-restringidos" | "paises" | "zip-alert-template" | "integraciones" | "solicitudes" | "seguridad" | "facturacion" | "asistente-pagina" | "salud" | "ingresos";
+type SectionType = "tipos-negocio" | "plantillas-menu" | "planes" | "negocios" | "jerga" | "system-prompt" | "datos-conocimiento" | "delivery-prompt" | "productos-restringidos" | "paises" | "zip-alert-template" | "integraciones" | "solicitudes" | "seguridad" | "facturacion" | "asistente-pagina" | "salud" | "ingresos" | "privacidad";
 
 const tiposNegocioLocal = [
   { value: "colmado", label: "Colmado" },
@@ -231,7 +232,7 @@ export default function PlatformAdminPage() {
   // ?seccion=salud (enlace de los correos de la plataforma) abre esa sección.
   const [activeSection, setActiveSection] = useState<SectionType>(() => {
     const q = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("seccion") : null;
-    return (q === "salud" || q === "ingresos" || q === "solicitudes" ? q : "negocios") as SectionType;
+    return (q === "salud" || q === "ingresos" || q === "solicitudes" || q === "privacidad" ? q : "negocios") as SectionType;
   });
   
   const [expandedNegocio, setExpandedNegocio] = useState<number | null>(null);
@@ -3375,6 +3376,7 @@ export default function PlatformAdminPage() {
     { id: "salud" as SectionType, label: "Salud", icon: Activity },
     { id: "ingresos" as SectionType, label: "Ingresos", icon: DollarSign },
     { id: "solicitudes" as SectionType, label: "Solicitudes", icon: Check },
+    { id: "privacidad" as SectionType, label: "Privacidad", icon: ShieldCheck },
     { id: "asistente-pagina" as SectionType, label: "Asistente de la página", icon: MessageSquare },
     { id: "negocios" as SectionType, label: "Negocios", icon: Store },
     { id: "facturacion" as SectionType, label: "Factura electrónica", icon: Receipt },
@@ -3482,6 +3484,7 @@ export default function PlatformAdminPage() {
               {activeSection === "negocios" && renderNegociosSection()}
               {activeSection === "integraciones" && <IntegracionesSection />}
               {activeSection === "solicitudes" && <SolicitudesNegocioSection />}
+              {activeSection === "privacidad" && <PrivacidadSection />}
               {activeSection === "facturacion" && <FacturacionElectronicaSection />}
               {activeSection === "seguridad" && <SeguridadSection />}
               {activeSection === "asistente-pagina" && <AsistentePaginaSection />}

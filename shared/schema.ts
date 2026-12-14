@@ -1289,6 +1289,24 @@ export const botNoEntendidos = sqliteTable("bot_no_entendidos", {
   fecha: integer("fecha", { mode: "timestamp_ms" }).default(sql`(cast(unixepoch('subsec') * 1000 as integer))`).notNull(),
 }, (t) => [index("bot_no_entendidos_fecha_idx").on(t.fecha)]);
 
+// Solicitudes de derechos sobre los datos personales (acceso, rectificación, eliminación, oposición).
+// Cada una tiene un número de caso que se manda por correo; la plataforma les da seguimiento.
+export const solicitudesPrivacidad = sqliteTable("solicitudes_privacidad", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  caso: text("caso").notNull().unique(),
+  tipo: text("tipo", { enum: ["acceso", "rectificacion", "eliminacion", "oposicion", "otro"] }).notNull(),
+  nombre: text("nombre").notNull(),
+  correo: text("correo").notNull(),
+  telefono: text("telefono"),
+  negocio: text("negocio"),
+  detalle: text("detalle"),
+  estado: text("estado", { enum: ["nueva", "en_proceso", "resuelta", "rechazada"] }).notNull().default("nueva"),
+  nota: text("nota"),
+  atendidaAt: integer("atendida_at", { mode: "timestamp_ms" }),
+  fecha: integer("fecha", { mode: "timestamp_ms" }).default(sql`(cast(unixepoch('subsec') * 1000 as integer))`).notNull(),
+}, (t) => [index("solicitudes_privacidad_estado_idx").on(t.estado), index("solicitudes_privacidad_fecha_idx").on(t.fecha)]);
+export type SolicitudPrivacidad = typeof solicitudesPrivacidad.$inferSelect;
+
 // Asistente del chat de la página principal (como el de FoodPOS). Las conversaciones se guardan 90 días.
 const ahoraMs = sql`(cast(unixepoch('subsec') * 1000 as integer))`;
 export const asistenteConversaciones = sqliteTable("asistente_conversaciones", {

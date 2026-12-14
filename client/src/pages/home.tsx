@@ -322,6 +322,7 @@ export default function Home() {
             <a href="/legal#terminos" className="text-[#17804F] hover:underline">Términos</a>
             <a href="/legal#privacidad" className="text-[#17804F] hover:underline">Privacidad</a>
             <a href="/legal#dpa" className="text-[#17804F] hover:underline">DPA</a>
+            <a href="/derechos" className="text-[#17804F] hover:underline">Tus derechos</a>
             <a href="/contact" className="text-[#17804F] hover:underline">Contacto</a>
             <a href="mailto:soporte@delywa.com" className="text-[#17804F] hover:underline">soporte@delywa.com</a>
           </span>

@@ -21,6 +21,7 @@ import { queryClient } from "./lib/queryClient";
 import { AlgoSalioMal } from "@/components/AlgoSalioMal";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
+import { AvisoCookies } from "@/components/AvisoCookies";
 import { TooltipProvider } from "@/components/ui/tooltip";
 const NotFound = lazyConReintento(() => import("@/pages/not-found"));
 const Home = lazyConReintento(() => import("@/pages/home"));
@@ -62,6 +63,7 @@ const LegalPage = lazyConReintento(() => import("@/pages/legal"));
 const RecuperarPage = lazyConReintento(() => import("@/pages/recuperar"));
 const DeletionStatusPage = lazyConReintento(() => import("@/pages/deletion-status"));
 const DataDeletionPage = lazyConReintento(() => import("@/pages/data-deletion"));
+const DerechosPage = lazyConReintento(() => import("@/pages/derechos"));
 const ContactPage = lazyConReintento(() => import("@/pages/contact"));
 import { DOMINIO_BASE, subdominioDelHost } from "@shared/subdominio";
 const PedirPage = lazyConReintento(() => import("@/pages/pedir"));
@@ -102,6 +104,7 @@ function Router() {
       <Route path="/privacy" component={() => <LegalPage seccion="privacidad" />} />
       <Route path="/deletion-status/:code" component={DeletionStatusPage} />
       <Route path="/data-deletion" component={DataDeletionPage} />
+      <Route path="/derechos" component={DerechosPage} />
       <Route path="/terms" component={() => <LegalPage seccion="terminos" />} />
       <Route path="/contact" component={ContactPage} />
       <Route path="/login" component={LoginPage} />
@@ -174,6 +177,7 @@ function App() {
         <Toaster />
         <AlgoSalioMal>
           <Router />
+          <AvisoCookies />
         </AlgoSalioMal>
       </TooltipProvider>
     </QueryClientProvider>

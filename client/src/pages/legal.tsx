@@ -6,14 +6,14 @@ import { ArrowLeft } from "lucide-react";
 // Si cambias el texto, cambia también VERSION_LEGAL (aquí y en worker/data/legal.ts):
 // cada negocio que se registra deja constancia de la versión que aceptó.
 
-export const VERSION_LEGAL = "2026-11-26";
-const FECHA = "26 de noviembre de 2026";
+export const VERSION_LEGAL = "2026-12-14";
+const FECHA = "14 de diciembre de 2026";
 const OPERADOR = "WRMA Developer";
 const CONTACTO = "soporte@delywa.com";
 const SITIO = "delywa.com";
 
 type Bloque = { titulo: string; parrafos?: string[]; lista?: string[] };
-type Documento = { id: "terminos" | "privacidad" | "dpa"; titulo: string; bloques: Bloque[] };
+type Documento = { id: "terminos" | "privacidad" | "mensajes" | "dpa"; titulo: string; bloques: Bloque[] };
 
 const SUBENCARGADOS = [
   "Cloudflare, Inc. — alojamiento de la aplicación, base de datos, archivos (fotos y comprobantes), protección contra ataques, verificación Turnstile y su inteligencia artificial (Workers AI) para pasar notas de voz a texto y entender mensajes que el bot del chat no entiende.",
@@ -23,6 +23,7 @@ const SUBENCARGADOS = [
   "OpenStreetMap / Nominatim y, si se activa, un proveedor de rutas — convertir direcciones en ubicaciones y calcular distancias.",
   "Stripe, Inc. — cobro de los planes de Delywa con tarjeta. Stripe recibe la tarjeta, el correo y el nombre de quien paga; Delywa no ve ni guarda el número de la tarjeta.",
   "Resend, Inc. — envío de los correos de la plataforma (códigos, avisos de cuenta y de cobro).",
+  "Google LLC (Google Fonts) — tipografías de las páginas; recibe la dirección IP del navegador al cargarlas.",
 ];
 
 const DOCUMENTOS: Documento[] = [
@@ -108,23 +109,55 @@ const DOCUMENTOS: Documento[] = [
       { titulo: "4. Inteligencia artificial", parrafos: [
         "El chat de la página lo atiende un asistente automático por pasos que no usa inteligencia artificial. Solo cuando no entiende un mensaje, ese mensaje se envía a la inteligencia artificial de Cloudflare (Workers AI); las notas de voz también se pasan a texto con Workers AI. En WhatsApp, los mensajes pueden enviarse a OpenAI si la plataforma lo tiene activado. Enviamos solo lo necesario para responder.",
       ] },
-      { titulo: "5. Con quién compartimos datos", parrafos: ["Solo con los proveedores que necesitamos para prestar el servicio:"], lista: SUBENCARGADOS },
-      { titulo: "6. Transferencias internacionales", parrafos: [
+            { titulo: "5. Cookies y almacenamiento local", parrafos: [
+        "Usamos solo lo necesario para que el servicio funcione y sea seguro. No usamos cookies de publicidad ni de rastreo de terceros, y no vendemos ni compartimos datos para publicidad.",
+      ], lista: [
+        "delywa_sid: mantiene abierta la sesión del dueño o del personal del negocio. Es una cookie protegida (HttpOnly), solo se guarda al iniciar sesión y vence a los 7 días.",
+        "delywa_disp: reconoce el equipo desde el que entra una persona para avisarle de accesos desde otro equipo. Es una cookie protegida que solo se envía a la ruta de acceso de la API.",
+        "Almacenamiento local del navegador (localStorage): guarda cosas como el carrito del cliente, el aparato del mostrador, preferencias del manual y el aviso de cookies. Se queda en tu dispositivo y no se envía a nadie.",
+        "Terceros: al abrir la página, tu navegador se conecta a Google Fonts (tipografías) y, cuando hay un mapa o una verificación contra robots, a OpenStreetMap y a Cloudflare Turnstile. Estos servicios reciben tu dirección IP como parte de la conexión.",
+        "Puedes borrar las cookies y el almacenamiento local desde la configuración de tu navegador; si lo haces tendrás que volver a iniciar sesión.",
+      ] },
+{ titulo: "6. Con quién compartimos datos", parrafos: ["Solo con los proveedores que necesitamos para prestar el servicio:"], lista: SUBENCARGADOS },
+      { titulo: "7. Transferencias internacionales", parrafos: [
         "Algunos proveedores están fuera de la República Dominicana (principalmente en Estados Unidos). Solo trabajamos con proveedores que ofrecen medidas de seguridad adecuadas.",
       ] },
-      { titulo: "7. Cuánto tiempo los guardamos", lista: [
+      { titulo: "8. Cuánto tiempo los guardamos", lista: [
         "Mientras la cuenta del negocio esté activa.",
         "Al cerrar la cuenta, los datos se eliminan en un máximo de 90 días, salvo lo que la ley obligue a conservar (por ejemplo, registros contables).",
         "Las sesiones vencen a los 7 días; los registros de seguridad se borran periódicamente.",
       ] },
-      { titulo: "8. Seguridad", parrafos: [
+      { titulo: "9. Seguridad", parrafos: [
         "Usamos conexión cifrada (HTTPS), contraseñas cifradas, llaves de servicios cifradas, comprobantes de pago privados, control de acceso por rol y por sucursal, y límites de intentos.",
       ] },
-      { titulo: "9. Tus derechos", parrafos: [
-        `Puedes pedir acceso, rectificación, cancelación (eliminación) u oposición al uso de tus datos escribiendo a ${CONTACTO}. Responderemos en un máximo de 10 días hábiles. Si eres cliente de un negocio, también puedes pedírselo directamente a ese negocio. Para borrar los datos ligados a tu WhatsApp puedes usar la página de eliminación de datos de ${SITIO}.`,
+      { titulo: "10. Tus derechos", parrafos: [
+        `Puedes pedir acceso, rectificación, cancelación (eliminación) u oposición al uso de tus datos desde el formulario /derechos (te damos un número de caso) o escribiendo a ${CONTACTO}. Responderemos en un máximo de 10 días hábiles. Si eres cliente de un negocio, también puedes pedírselo directamente a ese negocio. Para borrar los datos ligados a tu WhatsApp puedes usar la página de eliminación de datos de ${SITIO}.`,
       ] },
-      { titulo: "10. Menores de edad", parrafos: ["Delywa no está dirigido a menores de edad. Los negocios no deben vender a menores productos restringidos."] },
-      { titulo: "11. Cambios", parrafos: ["Si cambiamos esta política, publicaremos la nueva versión aquí con su fecha."] },
+      { titulo: "11. Menores de edad", parrafos: ["Delywa no está dirigido a menores de edad. Los negocios no deben vender a menores productos restringidos."] },
+      { titulo: "12. Cambios", parrafos: ["Si cambiamos esta política, publicaremos la nueva versión aquí con su fecha."] },
+    ],
+  },
+  {
+    id: "mensajes",
+    titulo: "Política de mensajes de WhatsApp",
+    bloques: [
+      { titulo: "1. Qué mensajes enviamos", lista: [
+        "Mensajes sobre tu pedido: confirmación, cambios, estado, entrega y respuestas a lo que escribas.",
+        "Los manda el colmado o negocio al que le escribes, usando Delywa como herramienta. Delywa no envía publicidad propia por WhatsApp.",
+        "Fuera de las 24 horas siguientes a tu último mensaje, WhatsApp solo permite enviar plantillas aprobadas por Meta; las usamos únicamente para asuntos de tu pedido.",
+      ] },
+      { titulo: "2. Cómo aceptas recibirlos", parrafos: [
+        "Al escribirle al negocio o al dar tu número para hacer un pedido, aceptas que ese negocio te responda por WhatsApp sobre ese pedido. El negocio es el responsable de esos mensajes y de no usar tu número para otros fines sin tu permiso.",
+      ] },
+      { titulo: "3. Cómo dejar de recibirlos", parrafos: [
+        `Escríbele al negocio que no quieres más mensajes, o escríbenos a ${CONTACTO} indicando tu número y el negocio, y lo atenderemos. También puedes bloquear el número desde WhatsApp. Si pides que borremos tus datos, sigue las instrucciones de la página de eliminación de datos (/data-deletion).`,
+      ] },
+      { titulo: "4. Costos y proveedores", parrafos: [
+        "Delywa no te cobra por estos mensajes; tu compañía puede cobrar por datos. Los mensajes pasan por WhatsApp (Meta) o, si el negocio lo eligió, por un proveedor de Evolution API. Esta segunda vía no es un canal oficial de WhatsApp: el negocio asume ese riesgo, y mantenemos igual las medidas de privacidad de esta política.",
+      ] },
+      { titulo: "5. Datos y privacidad", parrafos: [
+        "No vendemos tu número ni lo compartimos para publicidad. Más detalles en la Política de privacidad.",
+      ] },
     ],
   },
   {
