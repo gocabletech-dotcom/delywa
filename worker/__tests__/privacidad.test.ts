@@ -2,7 +2,7 @@
 // Pruebas con D1 local en memoria y datos inventados: nunca se toca la base real.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
-import { solicitudesPrivacidad } from "@shared/schema";
+import { clientes, colmados, planes, solicitudesPrivacidad, whatsappConversaciones, whatsappMensajes } from "@shared/schema";
 import { createTestApp } from "./helpers";
 import { createUser } from "../storage/users";
 import { sumarDiasHabiles } from "../lib/fechas";
@@ -80,5 +80,29 @@ describe("seguimiento por la plataforma", () => {
     expect(fila.estado).toBe("resuelta");
     expect(fila.nota).toBe("Pedí verificar identidad");
     expect(fila.atendidaAt).toBeTruthy();
+  });
+});
+
+describe("exportación de datos por teléfono (derecho de acceso)", () => {
+  it("solo el administrador la pide y devuelve únicamente ese teléfono", async () => {
+    const [plan] = await t.db.select().from(planes).limit(1);
+    const [negocio] = await t.db.insert(colmados).values({ planId: plan.id, nombre: "Colmado Datos", slug: "colmado-datos", whatsappNumero: "18095550001", direccion: "Calle 3" }).returning();
+    await t.db.insert(clientes).values([
+      { colmadoId: negocio.id, whatsappNumero: "+1 (809) 555-0199", nombre: "Cliente Uno" },
+      { colmadoId: negocio.id, whatsappNumero: "18095550200", nombre: "Otra Persona" },
+    ]);
+    const [conv] = await t.db.insert(whatsappConversaciones).values({ colmadoId: negocio.id, clienteWhatsapp: "18095550199", clienteNombre: "Cliente Uno" }).returning();
+    await t.db.insert(whatsappMensajes).values({ conversacionId: conv.id, rol: "user", contenido: "Hola, quiero arroz" });
+
+    expect((await t.client().request("GET", "/api/admin/privacidad/datos?telefono=18095550199")).status).toBe(401);
+    const admin = t.client();
+    await admin.request("POST", "/api/auth/login", { username: "admin@delywa.test", password: "admin1234" });
+    expect((await admin.request("GET", "/api/admin/privacidad/datos?telefono=123")).status).toBe(400);
+
+    const r = await admin.request("GET", "/api/admin/privacidad/datos?telefono=809-555-0199");
+    expect(r.status).toBe(200);
+    expect(r.json.clientes.map((x: any) => x.nombre)).toEqual(["Cliente Uno"]);
+    expect(r.json.conversaciones).toHaveLength(1);
+    expect(r.json.mensajesWhatsapp[0].contenido).toBe("Hola, quiero arroz");
   });
 });

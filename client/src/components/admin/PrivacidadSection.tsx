@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { pedirJSON } from "./IntegracionesSection";
 
@@ -17,9 +18,45 @@ type Caso = {
 };
 
 const URL = "/api/admin/privacidad";
+const URL_OBJ = window.URL;
 const TIPOS: Record<string, string> = { acceso: "Ver mis datos", rectificacion: "Corregir mis datos", eliminacion: "Borrar mis datos", oposicion: "Oposición", otro: "Otra consulta" };
 const ESTADOS: Record<Estado, string> = { nueva: "Nueva", en_proceso: "En proceso", resuelta: "Resuelta", rechazada: "Rechazada" };
 const fecha = (v: string | number) => new Date(v).toLocaleString("es-DO", { dateStyle: "medium", timeStyle: "short" });
+
+/** Derecho de acceso: baja en un archivo todo lo guardado de un teléfono. Solo lee. */
+function ExportarDatos() {
+  const { toast } = useToast();
+  const [telefono, setTelefono] = useState("");
+  const [cargando, setCargando] = useState(false);
+  async function descargar() {
+    setCargando(true);
+    try {
+      const datos = await pedirJSON<unknown>("GET", `${URL}/datos?telefono=${encodeURIComponent(telefono)}`);
+      const blob = new Blob([JSON.stringify(datos, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL_OBJ.createObjectURL(blob);
+      a.download = `datos-${telefono.replace(/\D/g, "")}.json`;
+      a.click();
+      URL_OBJ.revokeObjectURL(a.href);
+    } catch (e) {
+      toast({ title: "No se pudo exportar", description: e instanceof Error ? e.message : "Intenta de nuevo.", variant: "destructive" });
+    } finally { setCargando(false); }
+  }
+  return (
+    <Card data-testid="exportar-datos">
+      <CardHeader className="pb-2"><CardTitle className="text-base">Exportar datos de un teléfono</CardTitle></CardHeader>
+      <CardContent className="space-y-2">
+        <p className="text-xs text-gray-500">Para responder pedidos de acceso. Antes de enviarlo, confirma que quien pide es el dueño del número.</p>
+        <div className="flex gap-2 flex-wrap">
+          <Input value={telefono} onChange={(e) => setTelefono(e.target.value)} placeholder="809-555-0100" className="max-w-xs" data-testid="input-exportar-telefono" />
+          <Button onClick={descargar} disabled={cargando || telefono.replace(/\D/g, "").length < 7} data-testid="boton-exportar-datos">
+            {cargando ? <Loader2 className="h-4 w-4 animate-spin" /> : "Descargar archivo"}
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
 
 function CasoTarjeta({ c }: { c: Caso }) {
   const { toast } = useToast();
@@ -70,6 +107,7 @@ export function PrivacidadSection() {
       <p className="text-sm text-gray-600">
         Solicitudes de <a className="underline" href="/derechos" target="_blank" rel="noopener">/derechos</a>. Hay 10 días hábiles para responder. Casos abiertos: <b>{data?.abiertos ?? 0}</b>.
       </p>
+      <ExportarDatos />
       {casos.length === 0 ? <Card><CardContent className="p-6 text-sm text-gray-500">Todavía no hay solicitudes.</CardContent></Card> : casos.map((c) => <CasoTarjeta key={c.id} c={c} />)}
     </div>
   );

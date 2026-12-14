@@ -1,12 +1,13 @@
 import { Hono } from "hono";
-import { desc, eq } from "drizzle-orm";
-import { solicitudesPrivacidad } from "@shared/schema";
+import { desc, eq, inArray, or } from "drizzle-orm";
+import { chatWebMensajes, chatWebSesiones, clientes, pedidos, solicitudesPrivacidad, whatsappConversaciones, whatsappMensajes } from "@shared/schema";
 import type { AppEnv } from "../env";
 import { getDb } from "../db";
 import { requireAdmin, requireAuth } from "../lib/auth";
 import { permitirEvento } from "../lib/rate-limit";
 import { SOPORTE, correoListo, enviarCorreo, escHtml, plantillaCorreo } from "../lib/correo";
 import { sumarDiasHabiles } from "../lib/fechas";
+import { mismoTelefono, soloDigitos } from "../lib/telefono";
 
 // «Tus derechos» (/derechos): cualquiera puede pedir acceso, rectificación, eliminación u oposición
 // sobre sus datos (Ley 172-13). Cada solicitud recibe un número de caso, se avisa por correo y la
@@ -102,4 +103,36 @@ privacidadRoutes.patch("/api/admin/privacidad/:id", requireAuth, requireAdmin, a
     atendidaAt: cerrado ? actual.atendidaAt ?? new Date() : null,
   }).where(eq(solicitudesPrivacidad.id, id));
   return c.json({ ok: true });
+});
+
+/**
+ * Exportación para el derecho de acceso: todo lo que Delywa guarda de un número de teléfono
+ * (clientes, pedidos, conversaciones y chat web). Solo lee; no borra ni cambia nada.
+ * Quien responde la solicitud debe verificar antes que quien escribe es el dueño del número.
+ */
+privacidadRoutes.get("/api/admin/privacidad/datos", requireAuth, requireAdmin, async (c) => {
+  const telefono = c.req.query("telefono") ?? "";
+  if (soloDigitos(telefono).length < 7) return c.json({ error: "Escribe un teléfono válido (mínimo 7 números)." }, 400);
+  const db = getDb(c.env.DB);
+  // En RD y PR el número se guarda con o sin el 1 inicial: se buscan las dos formas.
+  const digitos = soloDigitos(telefono);
+  const variantes = digitos.length === 10 ? [digitos, `1${digitos}`] : digitos.length === 11 && digitos.startsWith("1") ? [digitos, digitos.slice(1)] : [digitos];
+  const coincide = (col: Parameters<typeof mismoTelefono>[0]) => or(...variantes.map((v) => mismoTelefono(col, v)))!;
+  const [filasClientes, filasPedidos, conversaciones, sesiones] = await Promise.all([
+    db.select().from(clientes).where(coincide(clientes.whatsappNumero)),
+    db.select().from(pedidos).where(coincide(pedidos.clienteWhatsapp)),
+    db.select().from(whatsappConversaciones).where(coincide(whatsappConversaciones.clienteWhatsapp)),
+    db.select().from(chatWebSesiones).where(coincide(chatWebSesiones.clienteWhatsapp)),
+  ]);
+  const idsConv = conversaciones.map((x) => x.id);
+  const idsSesion = sesiones.map((x) => x.sessionId);
+  const [mensajesWhatsapp, mensajesChat] = await Promise.all([
+    idsConv.length ? db.select().from(whatsappMensajes).where(inArray(whatsappMensajes.conversacionId, idsConv)) : [],
+    idsSesion.length ? db.select().from(chatWebMensajes).where(inArray(chatWebMensajes.sessionId, idsSesion)) : [],
+  ]);
+  return c.json({
+    generado: new Date().toISOString(),
+    telefono: soloDigitos(telefono),
+    clientes: filasClientes, pedidos: filasPedidos, conversaciones, mensajesWhatsapp, sesionesChat: sesiones, mensajesChat,
+  });
 });
