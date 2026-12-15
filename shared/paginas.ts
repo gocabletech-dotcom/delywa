@@ -107,3 +107,26 @@ export function paginaDeColmado(nombre: string): Pagina {
     indexar: true,
   };
 }
+
+/** Pantallas que los buscadores no deben recorrer (además llevan noindex). */
+export const NO_RECORRER = [
+  "/api/", "/negocio", "/admin", "/repartidor/", "/seguimiento/", "/asistencia/",
+  "/empleado", "/deletion-status/", "/recuperar", "/primer-acceso", "/uploads/", "/compartir/",
+];
+
+/** robots.txt: deja pasar a todos menos a lo privado, y dice dónde está el mapa del sitio. */
+export function textoRobots(): string {
+  return ["User-agent: *", "Allow: /", ...NO_RECORRER.map((r) => `Disallow: ${r}`), "", `Sitemap: ${SITIO}/sitemap.xml`, ""].join("\n");
+}
+
+const xml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+
+/** sitemap.xml: las páginas públicas marcadas enSitemap y la página para pedir de cada colmado activo. */
+export function textoSitemap(slugsDeColmados: string[] = []): string {
+  const rutas = [
+    ...Object.entries(PAGINAS).filter(([, p]) => p.enSitemap && p.indexar).map(([r]) => r),
+    ...slugsDeColmados.map((s) => `/pedir/${encodeURIComponent(s)}`),
+  ];
+  const urls = rutas.map((r) => `  <url><loc>${xml(SITIO + (r === "/" ? "/" : r))}</loc></url>`);
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>\n`;
+}

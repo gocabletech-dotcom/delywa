@@ -86,3 +86,37 @@ describe("cada página con lo suyo", () => {
     expect(resolverRuta("/privacy")).toEqual({ tipo: "redireccion", destino: "/legal#privacidad" });
   });
 });
+
+describe("robots.txt y sitemap.xml", () => {
+  it("robots.txt deja pasar lo público, cierra lo privado y apunta al mapa del sitio", async () => {
+    const r = await pedir("/robots.txt");
+    expect(r.status).toBe(200);
+    expect(r.headers.get("content-type")).toContain("text/plain");
+    const txt = await r.text();
+    expect(txt).toContain("User-agent: *\nAllow: /");
+    for (const d of ["/api/", "/negocio", "/admin", "/repartidor/", "/seguimiento/"]) expect(txt).toContain(`Disallow: ${d}\n`);
+    expect(txt).not.toMatch(/Disallow: \/pedir/);
+    expect(txt).toContain("Sitemap: https://delywa.com/sitemap.xml");
+  });
+
+  it("en el subdominio de un colmado, robots.txt no deja indexar nada", async () => {
+    const txt = await (await pedir("/robots.txt", "https://colmadolaesquina.delywa.com")).text();
+    expect(txt).toBe("User-agent: *\nDisallow: /\n");
+  });
+
+  it("sitemap.xml lista las públicas y los colmados activos, no lo privado ni los inactivos", async () => {
+    await t.db.insert(colmados).values({ nombre: "Colmado Cerrado", slug: "colmado-cerrado", whatsappNumero: "18094550002", direccion: "Calle 2", planId: 1, estado: "pendiente_revision" });
+    const r = await pedir("/sitemap.xml");
+    expect(r.status).toBe(200);
+    expect(r.headers.get("content-type")).toContain("application/xml");
+    const x = await r.text();
+    expect(x.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true);
+    const locs = [...x.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+    expect(locs).toContain("https://delywa.com/");
+    expect(locs).toContain("https://delywa.com/manual");
+    expect(locs).toContain("https://delywa.com/pedir/colmado-la-esquina");
+    expect(locs).not.toContain("https://delywa.com/pedir/colmado-cerrado");
+    expect(locs).not.toContain("https://delywa.com/login");
+    expect(locs.some((l) => /negocio|admin|recuperar/.test(l))).toBe(false);
+  });
+});

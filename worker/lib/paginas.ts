@@ -3,7 +3,9 @@
 // e «indexar o no», puestos en el HTML antes de mandarlo. Las direcciones que no existen responden 404.
 import type { Env } from "../env";
 import { DOMINIO_BASE, subdominioDelHost } from "@shared/subdominio";
-import { MARCA, NO_EXISTE, SITIO, paginaDeColmado, resolverRuta, type Pagina } from "@shared/paginas";
+import { MARCA, NO_EXISTE, SITIO, paginaDeColmado, resolverRuta, textoRobots, textoSitemap, type Pagina } from "@shared/paginas";
+import { colmados } from "@shared/schema";
+import { and, eq, isNotNull } from "drizzle-orm";
 import { getDb } from "../db";
 import { getColmadoByCodigo } from "../routes/menu-grafico";
 
@@ -51,9 +53,23 @@ async function conEtiquetas(shell: Response, p: Pagina, canonica: string | null,
  * Todo lo que no es la API ni /uploads: archivos (los sirve Cloudflare tal cual; si no existen, 404)
  * y páginas de la app (el HTML con sus etiquetas; si la dirección no existe, 404).
  */
+function texto_(cuerpo: string, tipo: string, req: Request): Response {
+  return new Response(req.method === "HEAD" ? null : cuerpo, { headers: { "Content-Type": tipo, "Cache-Control": "public, max-age=3600" } });
+}
+
 export async function servirPagina(req: Request, env: Env): Promise<Response> {
   const url = new URL(req.url);
   if (req.method !== "GET" && req.method !== "HEAD") return new Response("Método no permitido", { status: 405 });
+  if (url.pathname === "/robots.txt") {
+    // En el subdominio de un colmado no se indexa nada: su página para pedir vive en delywa.com/pedir/…
+    const texto = subdominioDelHost(url.hostname) ? "User-agent: *\nDisallow: /\n" : textoRobots();
+    return texto_(texto, "text/plain; charset=utf-8", req);
+  }
+  if (url.pathname === "/sitemap.xml" && !subdominioDelHost(url.hostname)) {
+    const filas = await getDb(env.DB).select({ slug: colmados.slug }).from(colmados)
+      .where(and(eq(colmados.estado, "activo"), isNotNull(colmados.slug))).orderBy(colmados.id).catch(() => []);
+    return texto_(textoSitemap(filas.map((f) => f.slug!).filter(Boolean)), "application/xml; charset=utf-8", req);
+  }
   // El chat de un colmado en su subdominio (colmadoelsol.delywa.com): la app de siempre.
   if (subdominioDelHost(url.hostname)) return env.ASSETS.fetch(req);
   if (esArchivo(url.pathname) && url.pathname !== "/index.html") {
