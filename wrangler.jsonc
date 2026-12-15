@@ -34,6 +34,6 @@
   // Workers AI: notas de voz (Whisper) y la IA de respaldo del bot del chat. Plan gratis: 10,000 neuronas al día.
   "ai": { "binding": "AI" },
   "triggers": { "crons": ["*/5 * * * *"] },
-  "vars": { "PUBLIC_URL": "https://delywa.com", "EXIGIR_DOS_PASOS": "1" },
+  "vars": { "PUBLIC_URL": "https://delywa.com" },
   "observability": { "enabled": true }
 }
