@@ -115,7 +115,7 @@ self.addEventListener("push", (e) => {
   const titulo = d.title || "Delywa";
   e.waitUntil(self.registration.showNotification(titulo, {
     body: d.body || "",
-    icon: "/delywa-logo.png",
+    icon: "/iconos/icono-192.png",
     badge: "/delywa-logo.png",
     tag: d.tag || undefined,
     renotify: Boolean(d.tag),

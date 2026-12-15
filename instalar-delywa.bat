@@ -7,14 +7,24 @@ rem  Instalador / actualizador de Delywa
 rem  Baja el codigo desde GitHub y lo publica en Cloudflare.
 rem
 rem  Uso:
-rem    instalar-delywa.bat            instala la ultima version (rama main)
-rem    instalar-delywa.bat v2.0.0     instala una version especifica
+rem    instalar-delywa.bat                  instala la ultima version (rama main)
+rem    instalar-delywa.bat v2.0.0           instala una version especifica
+rem    instalar-delywa.bat pruebas          ademas corre todas las pruebas en esta PC
+rem    instalar-delywa.bat v2.0.0 pruebas   las dos cosas
+rem
+rem  Las pruebas ya corren en GitHub cada vez que se sube una version.
+rem  Este instalador pregunta a GitHub si pasaron y solo las corre aqui
+rem  si GitHub no responde o si escribes "pruebas".
 rem ============================================================
 
 set "REPO_URL=https://github.com/gocabletech-dotcom/delywa.git"
 set "APP_DIR=%USERPROFILE%\Delywa\app"
 set "D1_NAME=delywa-db"
-set "VERSION=%~1"
+set "VERSION="
+set "FORZAR_PRUEBAS="
+for %%a in (%*) do (
+  if /I "%%~a"=="pruebas" (set "FORZAR_PRUEBAS=1") else (set "VERSION=%%~a")
+)
 set "PASO=inicio"
 
 echo.
@@ -24,6 +34,7 @@ echo ============================================
 echo   Repositorio: %REPO_URL%
 echo   Carpeta:     %APP_DIR%
 if "%VERSION%"=="" (echo   Version:     ultima ^(main^)) else (echo   Version:     %VERSION%)
+if defined FORZAR_PRUEBAS echo   Pruebas:     se corren en esta PC
 echo.
 
 rem ---------- 1. Requisitos ----------
@@ -80,24 +91,51 @@ if errorlevel 1 goto :error
 :dependencias
 cd /d "%APP_DIR%"
 if errorlevel 1 goto :error
-for /f "delims=" %%i in ('git describe --tags --always') do set "INSTALADA=%%i"
+for /f "delims=" %%i in ('git rev-parse HEAD') do set "COMMIT=%%i"
+for /f "delims=" %%i in ('node -p "require('./package.json').version"') do set "INSTALADA=v%%i"
 echo   Codigo listo: %INSTALADA%
 
 rem ---------- 3. Dependencias ----------
 set "PASO=instalar dependencias (npm ci)"
 echo.
-echo [3/8] Instalando dependencias (puede tardar unos minutos)...
+rem Solo se reinstalan si cambio package-lock.json desde la ultima vez (ahorra varios minutos).
+echo [3/8] Revisando dependencias...
+if not exist "node_modules\.delywa-lock-instalado.json" goto :npm_ci
+fc /b "package-lock.json" "node_modules\.delywa-lock-instalado.json" >nul 2>&1
+if errorlevel 1 goto :npm_ci
+echo   Las dependencias no cambiaron. No hace falta reinstalarlas.
+goto :pruebas
+
+:npm_ci
+echo   Instalando dependencias (puede tardar unos minutos)...
 call npm ci --legacy-peer-deps --no-audit --no-fund
 if errorlevel 1 goto :error
+copy /y "package-lock.json" "node_modules\.delywa-lock-instalado.json" >nul
 
 rem ---------- 4. Pruebas ----------
-rem Pruebas automaticas con una base LOCAL y temporal: nunca tocan produccion.
-rem Si alguna falla, NO se publica (como en FoodPOS).
-set "PASO=correr las pruebas"
+rem Primero se pregunta a GitHub: alli ya corrieron con esta misma version.
+rem Si pasaron, no se repiten. Si fallaron, NO se publica.
+rem Si GitHub no responde, se corren aqui con una base LOCAL y temporal (nunca tocan produccion).
+:pruebas
+set "PASO=revisar las pruebas"
 echo.
-echo [4/8] Corriendo las pruebas automaticas (tardan unos 3 a 5 minutos)...
+echo [4/8] Revisando las pruebas automaticas...
+if defined FORZAR_PRUEBAS goto :pruebas_locales
+call node scripts\estado-ci.mjs %COMMIT%
+set "CI=%errorlevel%"
+if "%CI%"=="0" goto :pruebas_ok
+if "%CI%"=="1" goto :pruebas_fallaron
+echo   Se corren las pruebas en esta PC (tardan unos 3 a 5 minutos)...
+goto :correr_pruebas
+
+:pruebas_locales
+echo   Corriendo todas las pruebas en esta PC (tardan unos 3 a 5 minutos)...
+:correr_pruebas
+set "PASO=correr las pruebas"
 call npx vitest run
 if not errorlevel 1 goto :pruebas_ok
+
+:pruebas_fallaron
 echo.
 echo   *** Alguna prueba fallo: por seguridad NO se va a publicar. ***
 echo   Copia el error de arriba y mandaselo a Claude.

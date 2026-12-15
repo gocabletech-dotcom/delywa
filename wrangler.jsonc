@@ -10,7 +10,7 @@
     "not_found_handling": "single-page-application",
     // Todo pasa por el Worker (título, descripción y canónica de cada página; 404 real; una sola dirección),
     // menos los archivos que nunca cambian, que Cloudflare sirve directo y sin costo.
-    "run_worker_first": ["/*", "!/assets/*", "!/landing/*", "!/manual/img/*", "!/sw.js", "!/manifest.webmanifest"]
+    "run_worker_first": ["/*", "!/assets/*", "!/landing/*", "!/manual/img/*", "!/sw.js", "!/manifest.webmanifest", "!/favicon.ico", "!/apple-touch-icon.png", "!/iconos/*"]
   },
   "d1_databases": [
     {

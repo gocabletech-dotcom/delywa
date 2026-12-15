@@ -11,3 +11,11 @@
 # El service worker siempre se revisa en el servidor, para que una versión nueva llegue enseguida.
 /sw.js
   Cache-Control: no-cache
+
+# Íconos de la pestaña y del teléfono: casi nunca cambian; se guardan una semana.
+/favicon.ico
+  Cache-Control: public, max-age=604800
+/apple-touch-icon.png
+  Cache-Control: public, max-age=604800
+/iconos/*
+  Cache-Control: public, max-age=604800

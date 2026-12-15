@@ -120,3 +120,25 @@ describe("robots.txt y sitemap.xml", () => {
     expect(locs.some((l) => /negocio|admin|recuperar/.test(l))).toBe(false);
   });
 });
+
+describe("íconos", () => {
+  it("index.html y el manifiesto apuntan a íconos que existen, con su tamaño", async () => {
+    const fs = await import("node:fs");
+    const { imageSize } = await import("./tamano-imagen");
+    const html = fs.readFileSync("client/index.html", "utf8");
+    expect(html).toContain('href="/favicon.ico"');
+    expect(html).toContain('href="/apple-touch-icon.png"');
+    expect(html).not.toMatch(/rel="(icon|apple-touch-icon)"[^>]*delywa-logo/);
+    expect(imageSize(fs.readFileSync("client/public/apple-touch-icon.png"))).toEqual([180, 180]);
+    expect(imageSize(fs.readFileSync("client/public/iconos/icono-32.png"))).toEqual([32, 32]);
+    const ico = fs.readFileSync("client/public/favicon.ico");
+    expect(ico.readUInt16LE(2)).toBe(1); // es un .ico
+    expect(ico.readUInt16LE(4)).toBe(3); // 16, 32 y 48 px
+    const m = JSON.parse(fs.readFileSync("client/public/manifest.webmanifest", "utf8"));
+    for (const i of m.icons) {
+      const [w, h] = i.sizes.split("x").map(Number);
+      expect(imageSize(fs.readFileSync(`client/public${i.src}`))).toEqual([w, h]);
+    }
+    expect(m.icons.some((i: any) => i.purpose === "maskable")).toBe(true);
+  });
+});
