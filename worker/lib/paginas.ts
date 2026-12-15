@@ -26,13 +26,14 @@ const esArchivo = (pathname: string) => /\.[a-z0-9]{2,5}$/i.test(pathname);
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 
 /** El HTML de la app (unos 2 KB) con las etiquetas de esta página. */
-async function conEtiquetas(shell: Response, p: Pagina, canonica: string | null, status: number): Promise<Response> {
+async function conEtiquetas(shell: Response, p: Pagina, canonica: string | null, status: number, precargas: string[] = []): Promise<Response> {
   const meta = [
     `<meta name="robots" content="${p.indexar ? "index, follow" : "noindex, nofollow"}" />`,
     canonica ? `<link rel="canonical" href="${esc(canonica)}" />` : "",
     `<meta property="og:site_name" content="${MARCA}" />`,
     `<meta property="og:locale" content="es_DO" />`,
     canonica ? `<meta property="og:url" content="${esc(canonica)}" />` : "",
+    ...precargas,
   ].filter(Boolean).join("\n    ");
   const contenido = (nombre: string, valor: string) => (html: string) =>
     html.replace(new RegExp(`(<meta (?:property|name)="${nombre}" content=")[^"]*(")`), `$1${esc(valor)}$2`);
@@ -53,6 +54,23 @@ async function conEtiquetas(shell: Response, p: Pagina, canonica: string | null,
  * Todo lo que no es la API ni /uploads: archivos (los sirve Cloudflare tal cual; si no existen, 404)
  * y páginas de la app (el HTML con sus etiquetas; si la dirección no existe, 404).
  */
+/**
+ * Lo que la portada necesita desde el principio (su código; y letras, si algún día se agregan),
+ * según /precargas.json que escribe la compilación. Si falta el archivo, la página sale igual.
+ */
+async function precargasDeLaPortada(env: Env, url: URL): Promise<string[]> {
+  try {
+    const r = await env.ASSETS.fetch(new Request(new URL("/precargas.json", url).toString()));
+    if (!r.ok || !(r.headers.get("content-type") || "").includes("json")) return [];
+    const p = ((await r.json()) as Record<string, { modulos?: string[]; fuentes?: string[] }>)["/"] || {};
+    const seguro = (f: unknown): f is string => typeof f === "string" && /^\/assets\/[\w.-]+$/.test(f);
+    return [
+      ...(p.fuentes || []).filter(seguro).map((f) => `<link rel="preload" href="${f}" as="font" type="font/woff2" crossorigin />`),
+      ...(p.modulos || []).filter(seguro).map((f) => `<link rel="modulepreload" crossorigin href="${f}" />`),
+    ];
+  } catch { return []; }
+}
+
 function texto_(cuerpo: string, tipo: string, req: Request): Response {
   return new Response(req.method === "HEAD" ? null : cuerpo, { headers: { "Content-Type": tipo, "Cache-Control": "public, max-age=3600" } });
 }
@@ -84,7 +102,8 @@ export async function servirPagina(req: Request, env: Env): Promise<Response> {
   if (!shell.ok) return shell;
   switch (destino.tipo) {
     case "publica":
-      return conEtiquetas(shell, destino.pagina, `${SITIO}${destino.ruta === "/" ? "/" : destino.ruta}`, 200);
+      return conEtiquetas(shell, destino.pagina, `${SITIO}${destino.ruta === "/" ? "/" : destino.ruta}`, 200,
+        destino.ruta === "/" ? await precargasDeLaPortada(env, url) : []);
     case "privada":
       return conEtiquetas(shell, destino.pagina, null, 200);
     case "colmado": {

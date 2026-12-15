@@ -30,6 +30,8 @@ export default function ComoPide() {
   const [pausa, setPausa] = useState(false);
   const [quieto, setQuieto] = useState(false);
   const [visible, setVisible] = useState(false);
+  // Solo se bajan los cuadros que ya se vieron y el que sigue (antes bajaban los 10 al abrir la página).
+  const [hasta, setHasta] = useState(1);
   const raiz = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -47,6 +49,8 @@ export default function ComoPide() {
     const t = window.setTimeout(() => setActual((a) => (a + 1) % CUADROS.length), MS_POR_CUADRO);
     return () => window.clearTimeout(t);
   }, [actual, corre]);
+
+  useEffect(() => { setHasta((h) => Math.max(h, actual + 1)); }, [actual]);
 
   const c = CUADROS[actual];
   const irAFase = (f: number) => setActual(CUADROS.findIndex((x) => x.fase === f));
@@ -67,13 +71,13 @@ export default function ComoPide() {
       >
         {/* Escena: los cuadros uno encima del otro, se cruzan suave */}
         <div className="relative w-full rounded-[32px] bg-white border border-[#F0E6D6] shadow-[0_20px_44px_rgba(60,40,10,0.10)] overflow-hidden aspect-[3/2]">
-          {CUADROS.map((x, i) => (
+          {CUADROS.map((x, i) => (i > hasta && i !== actual) ? null : (
             <img
               key={i}
               src={img(i)}
               alt={i === actual ? x.alt : ""}
               aria-hidden={i !== actual}
-              loading={i < 2 ? "eager" : "lazy"}
+              loading="lazy"
               width={504} height={334}
               className="absolute inset-0 w-full h-full object-contain transition-[opacity,transform] duration-700 ease-out"
               style={{ opacity: i === actual ? 1 : 0, transform: i === actual ? "scale(1)" : "scale(1.035)" }}

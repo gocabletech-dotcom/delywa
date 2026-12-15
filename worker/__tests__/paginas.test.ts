@@ -12,6 +12,7 @@ const assets = {
   fetch: async (r: Request | string) => {
     const url = new URL(typeof r === "string" ? r : r.url);
     if (url.pathname === "/delywa-logo.png") return new Response("png", { headers: { "content-type": "image/png" } });
+    if (url.pathname === "/precargas.json") return new Response(JSON.stringify({ "/": { modulos: ["/assets/home-abc.js", "https://malo.example/x.js"] } }), { headers: { "content-type": "application/json" } });
     return new Response(SHELL, { headers: { "content-type": "text/html; charset=utf-8" } }); // como el modo «una sola página»
   },
 };
@@ -140,5 +141,21 @@ describe("íconos", () => {
       expect(imageSize(fs.readFileSync(`client/public${i.src}`))).toEqual([w, h]);
     }
     expect(m.icons.some((i: any) => i.purpose === "maskable")).toBe(true);
+  });
+});
+
+describe("portada rápida", () => {
+  it("la portada anuncia su código desde el HTML; las demás páginas no", async () => {
+    const html = await (await pedir("/")).text();
+    expect(html).toContain('<link rel="modulepreload" crossorigin href="/assets/home-abc.js" />');
+    expect(html).not.toContain("malo.example");
+    expect(await (await pedir("/legal")).text()).not.toContain("home-abc");
+  });
+
+  it("sin letras de Google: se sirven desde delywa.com", async () => {
+    const fs = await import("node:fs");
+    expect(fs.readFileSync("client/index.html", "utf8")).not.toContain("fonts.googleapis");
+    expect(fs.readFileSync("client/public/_headers", "utf8")).not.toMatch(/fonts\.(googleapis|gstatic)/);
+    expect(fs.readFileSync("client/src/main.tsx", "utf8")).toContain('import "./fuentes"');
   });
 });

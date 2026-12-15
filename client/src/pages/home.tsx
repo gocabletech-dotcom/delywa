@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { ArrowRight, Check, Menu, X } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
@@ -49,6 +49,13 @@ function Paso({ n, titulo, texto, naranja = false }: { n: number; titulo: string
 
 export default function Home() {
   const [menuAbierto, setMenuAbierto] = useState(false);
+  // En la portada todo va con la letra de la portada (también el aviso de cookies), así el teléfono
+  // no baja además la letra del panel. Se quita al salir.
+  useLayoutEffect(() => {
+    const antes = document.body.style.fontFamily;
+    document.body.style.fontFamily = "Nunito, 'Inter', sans-serif";
+    return () => { document.body.style.fontFamily = antes; };
+  }, []);
   const { data: planes = [] } = useQuery<PlanPublico[]>({
     queryKey: ["planes-publicos"],
     queryFn: async () => { const r = await fetch("/api/planes?activos=true"); return r.ok ? r.json() : []; },
@@ -77,7 +84,7 @@ export default function Home() {
       <header className="sticky top-0 z-50 bg-[#FFFDF8]/95 backdrop-blur border-b border-[#F0E6D6]">
         <nav aria-label="Principal" className="max-w-[1200px] mx-auto px-4 md:px-6 h-[76px] md:h-[84px] flex items-center gap-3 md:gap-8">
           <a href="#inicio" className="shrink-0 flex items-center" aria-label="Delywa, inicio">
-            <img src="/landing/logo.png" alt="Delywa" width={84} height={56} className="h-[52px] md:h-14 w-auto" />
+            <picture><source srcSet="/landing/logo.webp" type="image/webp" /><img src="/landing/logo.png" alt="Delywa" width={84} height={56} className="h-[52px] md:h-14 w-auto" /></picture>
           </a>
           <div className="hidden lg:flex items-center gap-1 flex-1 justify-center">
             {ENLACES.map((e) => (
@@ -131,8 +138,13 @@ export default function Home() {
 
         <figure className="flex-[1_1_460px] min-w-0 m-0 relative dw-anima">
           <picture>
-            <source srcSet="/landing/delivery-motor.webp" type="image/webp" />
-            <img src="/landing/delivery-motor.jpg" alt="Delivery en motor en una calle colonial de República Dominicana" width={1200} height={1200} className="block w-full aspect-square object-cover rounded-[32px]" />
+            {/* El teléfono baja la de 480 u 800 px; la de 1200 solo una pantalla grande con mucha densidad. */}
+            <source
+              type="image/webp"
+              srcSet="/landing/delivery-motor-480.webp 480w, /landing/delivery-motor-800.webp 800w, /landing/delivery-motor.webp 1200w"
+              sizes="(min-width: 1200px) 560px, (min-width: 1024px) 46vw, 92vw"
+            />
+            <img src="/landing/delivery-motor.jpg" alt="Delivery en motor en una calle colonial de República Dominicana" width={1200} height={1200} fetchPriority="high" decoding="async" className="block w-full aspect-square object-cover rounded-[32px]" />
           </picture>
           <div className="absolute left-2 sm:-left-3.5 top-6 max-w-[240px] px-4 py-3 rounded-[20px_20px_20px_6px] bg-white shadow-[0_14px_34px_rgba(60,40,10,0.18)] text-[15px]" style={{ animation: "dw-flota 4s ease-in-out infinite" }}>
             <div className="text-xs font-extrabold text-[#17804F]">Cliente</div>
@@ -317,7 +329,7 @@ export default function Home() {
       {/* ── Pie ── */}
       <footer className="border-t border-[#F0E6D6] bg-[#FFF9EF]">
         <div className="max-w-[1200px] mx-auto px-4 md:px-6 py-7 flex flex-wrap gap-x-7 gap-y-3.5 justify-between items-center text-[15px] text-[#5B6460]">
-          <span className="flex items-center gap-2.5"><img src="/landing/logo.png" alt="" width={60} height={40} className="h-10 w-auto" />Delywa · <a href="https://wrmadeveloper.com/" target="_blank" rel="noopener noreferrer" className="text-[#17804F] hover:underline" data-testid="link-wrma">WRMA Developer</a> · República Dominicana</span>
+          <span className="flex items-center gap-2.5"><picture><source srcSet="/landing/logo.webp" type="image/webp" /><img src="/landing/logo.png" alt="" width={60} height={40} loading="lazy" className="h-10 w-auto" /></picture>Delywa · <a href="https://wrmadeveloper.com/" target="_blank" rel="noopener noreferrer" className="text-[#17804F] hover:underline" data-testid="link-wrma">WRMA Developer</a> · República Dominicana</span>
           <span className="flex flex-wrap gap-[18px]">
             <a href="/legal#terminos" className="text-[#17804F] hover:underline">Términos</a>
             <a href="/legal#privacidad" className="text-[#17804F] hover:underline">Privacidad</a>

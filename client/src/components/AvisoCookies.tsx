@@ -14,7 +14,15 @@ export function AvisoCookies() {
   const [ruta] = useLocation();
   const [visible, setVisible] = useState(false);
 
-  useEffect(() => { setVisible(!yaAceptado()); }, []);
+  // Sale cuando la página terminó de cargar: no compite con lo primero que se ve ni hace bajar
+  // otra letra antes de tiempo.
+  useEffect(() => {
+    if (yaAceptado()) return;
+    if (document.readyState === "complete") { setVisible(true); return; }
+    const mostrar = () => setVisible(true);
+    window.addEventListener("load", mostrar, { once: true });
+    return () => window.removeEventListener("load", mostrar);
+  }, []);
 
   // En los documentos legales no se muestra: ya están leyendo la política.
   if (!visible || ruta.startsWith("/legal")) return null;
@@ -29,6 +37,8 @@ export function AvisoCookies() {
       role="region"
       aria-label="Aviso de cookies"
       data-testid="aviso-cookies"
+      // En la portada, con la letra de la portada (así el teléfono no baja la letra del panel solo para el aviso).
+      style={ruta === "/" ? { fontFamily: "Nunito, 'Inter', sans-serif" } : undefined}
       className="fixed inset-x-3 bottom-3 z-50 mx-auto max-w-xl rounded-xl border border-gray-200 bg-white p-4 shadow-lg"
     >
       <p className="text-sm font-semibold text-gray-900">Usamos solo cookies necesarias</p>
