@@ -11,6 +11,8 @@ import { getDb } from "../db";
 
 const EXCLUIDAS = new Set(["sessions", "login_intentos", "respaldos", "_cf_KV", "_cf_METADATA"]);
 // Se respalda su estructura pero no sus filas: solo sirven unos minutos (códigos, enlaces de recuperación) o identifican equipos.
+/** Tablas internas de Cloudflare: ni su estructura ni sus filas (D1 no deja crearlas). */
+const INTERNAS = new Set(["_cf_KV", "_cf_METADATA"]);
 const SIN_FILAS = new Set(["codigos_correo", "recuperaciones", "dispositivos", "subidas_pendientes"]);
 const FILAS_POR_CONSULTA = 500;
 export const LIMITE = { filasPorVuelta: 2000, diasGuardados: 30 };
@@ -47,7 +49,9 @@ export async function iniciarRespaldo(env: Env, dia = hoyUtc()): Promise<boolean
     .filter((r) => {
       const tabla = /^CREATE\s+(?:UNIQUE\s+)?(?:TABLE|INDEX)\s+[`"]?([^\s`"(]+)[`"]?(?:\s+ON\s+[`"]?([^\s`"(]+))?/i.exec(r.sql);
       const nombre = tabla?.[2] ?? tabla?.[1] ?? r.name;
-      return !EXCLUIDAS.has(nombre) && !EXCLUIDAS.has(r.name);
+      // La estructura va completa (también sesiones, contadores y respaldos, sin sus filas): sin esas
+      // tablas, una base restaurada no deja iniciar sesión. Solo se dejan fuera las internas de Cloudflare.
+      return !INTERNAS.has(nombre) && !INTERNAS.has(r.name);
     })
     .map((r) => `${r.sql};`).join("\n");
   const cabecera = `-- Respaldo de DelyWa ${dia}. Restaurar solo sobre una base VACÍA:\n-- npx wrangler d1 execute <base-nueva> --remote --file delywa-respaldo-${dia}.sql\nPRAGMA defer_foreign_keys = true;\n`;

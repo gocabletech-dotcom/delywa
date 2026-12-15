@@ -201,7 +201,11 @@ describe("respaldo diario en R2", () => {
       expect(sqlTexto).toContain(`INSERT INTO "users"`);
       expect(sqlTexto).toContain("admin@delywa.test");
       expect(sqlTexto).not.toContain(`INSERT INTO "sessions"`);
-      expect(sqlTexto).not.toContain("CREATE TABLE `sessions`");
+      // La tabla sí va (vacía): sin ella, una base restaurada no deja iniciar sesión.
+      expect(sqlTexto).toContain("CREATE TABLE `sessions`");
+      expect(sqlTexto).toContain("CREATE TABLE `login_intentos`");
+      expect(sqlTexto).not.toContain(`INSERT INTO "login_intentos"`);
+      expect(sqlTexto).not.toContain("_cf_KV");
       expect((await t.client().raw("GET", "/api/admin/respaldos/2026-01-01/descargar")).status).toBe(401);
       // Los enlaces de recuperación no van en el respaldo (su tabla sí, vacía), y la descarga queda anotada.
       expect(sqlTexto).toContain("CREATE TABLE `recuperaciones`");
