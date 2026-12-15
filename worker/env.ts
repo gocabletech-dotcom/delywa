@@ -11,6 +11,8 @@ export interface Env {
   RESPALDOS?: R2Bucket;
   ASSETS: Fetcher;
   PUBLIC_URL: string;
+  /** "1" = la cuenta de plataforma solo opera con la verificación en dos pasos activa. Quitarla (o "0") es el interruptor de emergencia. */
+  EXIGIR_DOS_PASOS?: string;
   /** Cola de avisos entrantes de WhatsApp. Si falta, el webhook los atiende él mismo. */
   COLA_WEBHOOKS?: Queue<unknown>;
   /** Salas de tiempo real (Durable Objects). Si falta, el panel sigue con su consulta periódica. */

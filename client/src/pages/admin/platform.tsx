@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Loader2, Store, Users, Package, DollarSign, Settings, LogOut, MessageSquare, Save, X, Plus, Edit, ChevronDown, ChevronRight, MapPin, Phone, Trash2, Building2, Percent, Crown, Image, Video, Download, Tag, FileText, LayoutGrid, BookOpen, Sparkles, Check, AlertCircle, Ban, Play, Truck, Brain, Globe, KeyRound, ShieldCheck, Receipt, Activity } from "lucide-react";
 import { SeguridadSection } from "@/components/admin/SeguridadSection";
+import { DosPasosCard } from "@/components/admin/DosPasosCard";
 import { AsistentePaginaSection } from "@/components/admin/AsistentePaginaSection";
 import { IntegracionesSection } from "@/components/admin/IntegracionesSection";
 import { SolicitudesNegocioSection } from "@/components/admin/SolicitudesNegocioSection";
@@ -228,6 +229,12 @@ export default function PlatformAdminPage() {
   const { user, isLoading: authLoading, isAuthenticated } = useAuth();
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  // Si la plataforma exige la verificación en dos pasos y esta cuenta no la tiene, solo puede activarla.
+  const { data: dosPasos } = useQuery<{ obligatorio: boolean; activo: boolean }>({
+    queryKey: ["dos-pasos"],
+    queryFn: async () => { const r = await fetch("/api/auth/dos-pasos", { credentials: "include" }); if (!r.ok) throw new Error("Error"); return r.json(); },
+    enabled: isAuthenticated,
+  });
   
   // ?seccion=salud (enlace de los correos de la plataforma) abre esa sección.
   const [activeSection, setActiveSection] = useState<SectionType>(() => {
@@ -3383,6 +3390,17 @@ export default function PlatformAdminPage() {
     { id: "integraciones" as SectionType, label: "Integraciones", icon: KeyRound },
     { id: "seguridad" as SectionType, label: "Seguridad", icon: ShieldCheck },
   ];
+
+  if (dosPasos?.obligatorio && !dosPasos.activo) {
+    return (
+      <div className="min-h-screen bg-slate-50 p-4 flex items-start justify-center" data-testid="platform-dos-pasos-obligatorio">
+        <div className="w-full max-w-lg space-y-3 pt-10">
+          <p className="text-sm text-slate-700">Para proteger la cuenta de plataforma, activa la verificación en dos pasos. Cuando la actives, podrás usar el panel.</p>
+          <DosPasosCard />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100" data-testid="platform-admin-page">

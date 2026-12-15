@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { configuracionSistema, users, type User } from "@shared/schema";
 import type { AppEnv } from "../env";
 import { getDb } from "../db";
-import { mensajeNegocioBloqueado, negocioBloqueado, requireAuth } from "../lib/auth";
+import { dosPasosObligatorio, mensajeNegocioBloqueado, negocioBloqueado, requireAuth } from "../lib/auth";
 import { claveDebil } from "../lib/claves";
 import { correoListo, enviarCorreo, escHtml, plantillaCorreo, SOPORTE } from "../lib/correo";
 import { mandarCodigoCuenta, marcarCorreoConfirmado, revisarCodigoRegistro, cerrarSesionesDe, mandarEnlaceRecuperacion, revisarEquipo, usarEnlaceRecuperacion, usuarioDeId } from "../lib/cuenta";
@@ -157,6 +157,7 @@ const soloPlataforma = (c: Context<AppEnv>) => c.var.user.role === "platform_adm
 
 authRoutes.get("/api/auth/dos-pasos", requireAuth, (c) => c.json({
   disponible: soloPlataforma(c),
+  obligatorio: dosPasosObligatorio(c.env, c.var.user),
   activo: Boolean(c.var.user.dosPasosActivoAt),
   activoDesde: c.var.user.dosPasosActivoAt ?? null,
   respaldosRestantes: c.var.user.dosPasosRespaldo?.length ?? 0,

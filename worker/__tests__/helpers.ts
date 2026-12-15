@@ -28,6 +28,8 @@ export async function createTestApp() {
   (env as any).SALAS = undefined;
   // Workers AI solo existe en Cloudflare; las pruebas que lo usan ponen uno simulado.
   (env as any).AI = undefined;
+  // La obligación del 2FA en la cuenta de plataforma (wrangler.jsonc) se activa solo en la prueba que la verifica.
+  (env as any).EXIGIR_DOS_PASOS = undefined;
   // Nunca se manda un correo de verdad: quedan en correosEnviados.
   correosEnviados.length = 0;
   servicioCorreo.fetch = async (_url: string, init?: RequestInit) => {

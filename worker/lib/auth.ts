@@ -83,9 +83,17 @@ export const requireAuth: MiddlewareHandler<AppEnv> = async (c, next) => {
   await next();
 };
 
+/** La cuenta de plataforma debe tener la verificación en dos pasos (si EXIGIR_DOS_PASOS = "1"). */
+export const dosPasosObligatorio = (env: { EXIGIR_DOS_PASOS?: string }, user: { role?: string | null }) =>
+  env.EXIGIR_DOS_PASOS === "1" && user.role === "platform_admin";
+
 /** Solo administradores de la plataforma. Usar después de requireAuth. */
 export const requireAdmin: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (c.var.user.role !== "platform_admin") return c.json({ error: "Acceso denegado" }, 403);
+  if (dosPasosObligatorio(c.env, c.var.user) && !c.var.user.dosPasosActivoAt) {
+    // La cuenta puede entrar y activarla (Seguridad), pero no operar hasta entonces.
+    return c.json({ error: "Activa la verificación en dos pasos para usar el panel de plataforma.", requiereDosPasos: true }, 403);
+  }
   await next();
 };
 
