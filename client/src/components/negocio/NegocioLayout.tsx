@@ -42,6 +42,8 @@ export default function NegocioLayout({
   headerRight,
   children,
 }: NegocioLayoutProps) {
+  // Título de la pestaña: la pantalla y la marca (por ejemplo «Pedidos · Delywa»).
+  useEffect(() => { if (title) document.title = `${title} · Delywa`; }, [title]);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [otrasOpen, setOtrasOpen] = useState(false);
   const { logout, isAuthenticated } = useAuth();

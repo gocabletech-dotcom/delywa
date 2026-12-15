@@ -51,6 +51,7 @@ import { avisosFinDePrueba } from "./lib/avisos";
 import { olvidarEquiposViejos } from "./lib/cuenta";
 import { avisarCambios, tiempoRealRoutes } from "./routes/tiempo-real";
 import { envEfectivo } from "./lib/integraciones";
+import { redireccionCanonica, servirPagina } from "./lib/paginas";
 import { bitacoraCambios, cabecerasSeguridad, limpiarSeguridad, mismoOrigen, registrarError } from "./lib/seguridad";
 import { procesarAviso, webhookRoutes, type AvisoWebhook } from "./routes/webhooks";
 
@@ -124,7 +125,15 @@ app.route("/", tiempoRealRoutes);
 app.all("/api/*", (c) => c.json({ message: "No existe esa dirección de la API" }, 501));
 
 export default {
-  fetch: app.fetch,
+  async fetch(req: Request, env: Env, ctx: ExecutionContext) {
+    // Una sola dirección: https://delywa.com (301 desde http y desde www).
+    const redir = redireccionCanonica(req);
+    if (redir) return redir;
+    const { pathname } = new URL(req.url);
+    if (/^\/(api|uploads|compartir)(\/|$)/.test(pathname)) return app.fetch(req, env, ctx);
+    // Páginas y archivos públicos: con su título, descripción y canónica; lo que no existe, 404.
+    return servirPagina(req, env);
+  },
   async scheduled(_event: ScheduledController, envBase: Env, ctx: ExecutionContext) {
     const env = await envEfectivo(envBase);
     ctx.waitUntil(deleteExpiredSessions(env.DB));

@@ -1,0 +1,88 @@
+// @vitest-environment node
+// Título, descripción, canónica y 404 de cada página; una sola dirección. D1 local; los archivos de la app, simulados.
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { colmados } from "@shared/schema";
+import { PAGINAS, resolverRuta } from "@shared/paginas";
+import { createTestApp } from "./helpers";
+import { redireccionCanonica, servirPagina } from "../lib/paginas";
+
+let t: Awaited<ReturnType<typeof createTestApp>>;
+const SHELL = `<!DOCTYPE html><html lang="es"><head><title>Viejo</title><meta property="og:title" content="Viejo" /><meta property="og:description" content="Vieja" /></head><body><div id="root"></div></body></html>`;
+const assets = {
+  fetch: async (r: Request | string) => {
+    const url = new URL(typeof r === "string" ? r : r.url);
+    if (url.pathname === "/delywa-logo.png") return new Response("png", { headers: { "content-type": "image/png" } });
+    return new Response(SHELL, { headers: { "content-type": "text/html; charset=utf-8" } }); // como el modo «una sola página»
+  },
+};
+const pedir = (ruta: string, host = "https://delywa.com") => servirPagina(new Request(`${host}${ruta}`), { ...t.env, ASSETS: assets } as any);
+
+beforeAll(async () => {
+  t = await createTestApp();
+  await t.db.insert(colmados).values({ nombre: "Colmado La Esquina", slug: "colmado-la-esquina", whatsappNumero: "18094550001", direccion: "Calle 1", planId: 1, estado: "activo" });
+}, 60_000);
+afterAll(async () => { await t?.dispose(); });
+
+describe("una sola dirección", () => {
+  it("http y www pasan con 301 a https://delywa.com, con la misma ruta", () => {
+    const r1 = redireccionCanonica(new Request("http://delywa.com/legal?x=1"))!;
+    expect(r1.status).toBe(301);
+    expect(r1.headers.get("location")).toBe("https://delywa.com/legal?x=1");
+    expect(redireccionCanonica(new Request("https://www.delywa.com/manual"))!.headers.get("location")).toBe("https://delywa.com/manual");
+    expect(redireccionCanonica(new Request("http://colmadoelsol.delywa.com/"))!.headers.get("location")).toBe("https://colmadoelsol.delywa.com/");
+    expect(redireccionCanonica(new Request("https://delywa.com/"))).toBeNull();
+    expect(redireccionCanonica(new Request("http://localhost:8799/"))).toBeNull();
+  });
+});
+
+describe("cada página con lo suyo", () => {
+  it("las públicas llevan título, descripción, canónica y Open Graph propios", async () => {
+    for (const [ruta, p] of Object.entries(PAGINAS)) {
+      const r = await pedir(ruta);
+      expect(r.status).toBe(200);
+      const html = await r.text();
+      expect(html).toContain(`<title>${p.titulo}</title>`);
+      expect(html).toContain(`<meta name="description" content="${p.descripcion}" />`);
+      expect(html.match(/name="description"/g)).toHaveLength(1);
+      expect(html).toContain(`<meta property="og:title" content="${p.titulo}" />`);
+      expect(html).toContain(p.indexar ? 'content="index, follow"' : 'content="noindex, nofollow"');
+      expect(html).toContain(`<link rel="canonical" href="https://delywa.com${ruta}" />`);
+      expect(html).toContain(`<meta property="og:url" content="https://delywa.com${ruta}" />`);
+    }
+    // Ningún título se repite.
+    expect(new Set(Object.values(PAGINAS).map((p) => p.titulo)).size).toBe(Object.keys(PAGINAS).length);
+  });
+
+  it("el panel y los portales no se indexan", async () => {
+    for (const ruta of ["/negocio/pedidos", "/admin/platform", "/repartidor/colmado-x", "/seguimiento/12"]) {
+      const r = await pedir(ruta);
+      expect(r.status).toBe(200);
+      expect(r.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+      expect(await r.text()).not.toContain('rel="canonical"');
+    }
+  });
+
+  it("la página de un colmado lleva su nombre; un colmado que no existe es 404", async () => {
+    const r = await pedir("/pedir/colmado-la-esquina");
+    const html = await r.text();
+    expect(html).toContain("<title>Pide en Colmado La Esquina · Delywa</title>");
+    expect(html).toContain('href="https://delywa.com/pedir/colmado-la-esquina"');
+    expect((await pedir("/sucursal/colmado-la-esquina")).status).toBe(200);
+    expect((await pedir("/pedir/no-existe-nunca")).status).toBe(404);
+  });
+
+  it("lo que no existe responde 404 de verdad, sin indexar; los archivos que faltan también", async () => {
+    const r = await pedir("/esto-no-existe");
+    expect(r.status).toBe(404);
+    expect(await r.text()).toContain("Página no encontrada");
+    expect((await pedir("/favicon-que-no-esta.ico")).status).toBe(404);
+    expect((await pedir("/delywa-logo.png")).status).toBe(200);
+  });
+
+  it("las direcciones viejas pasan con 301", async () => {
+    const r = await pedir("/terms");
+    expect(r.status).toBe(301);
+    expect(r.headers.get("location")).toBe("https://delywa.com/legal#terminos");
+    expect(resolverRuta("/privacy")).toEqual({ tipo: "redireccion", destino: "/legal#privacidad" });
+  });
+});

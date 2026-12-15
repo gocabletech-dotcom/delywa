@@ -1,0 +1,84 @@
+// Páginas de delywa.com servidas por el Worker: una sola dirección (301 a https://delywa.com),
+// y en cada página su título, descripción, dirección canónica, etiquetas para compartir (Open Graph)
+// e «indexar o no», puestos en el HTML antes de mandarlo. Las direcciones que no existen responden 404.
+import type { Env } from "../env";
+import { DOMINIO_BASE, subdominioDelHost } from "@shared/subdominio";
+import { MARCA, NO_EXISTE, SITIO, paginaDeColmado, resolverRuta, type Pagina } from "@shared/paginas";
+import { getDb } from "../db";
+import { getColmadoByCodigo } from "../routes/menu-grafico";
+
+/** 301 a https y sin www, solo en el dominio de Delywa (no en localhost ni en *.workers.dev). */
+export function redireccionCanonica(req: Request): Response | null {
+  const url = new URL(req.url);
+  const host = url.hostname.toLowerCase();
+  if (host !== DOMINIO_BASE && !host.endsWith(`.${DOMINIO_BASE}`)) return null;
+  const sinWww = host === `www.${DOMINIO_BASE}`;
+  if (url.protocol === "https:" && !sinWww) return null;
+  url.protocol = "https:";
+  if (sinWww) url.hostname = DOMINIO_BASE;
+  return Response.redirect(url.toString(), 301);
+}
+
+const esArchivo = (pathname: string) => /\.[a-z0-9]{2,5}$/i.test(pathname);
+
+const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+
+/** El HTML de la app (unos 2 KB) con las etiquetas de esta página. */
+async function conEtiquetas(shell: Response, p: Pagina, canonica: string | null, status: number): Promise<Response> {
+  const meta = [
+    `<meta name="robots" content="${p.indexar ? "index, follow" : "noindex, nofollow"}" />`,
+    canonica ? `<link rel="canonical" href="${esc(canonica)}" />` : "",
+    `<meta property="og:site_name" content="${MARCA}" />`,
+    `<meta property="og:locale" content="es_DO" />`,
+    canonica ? `<meta property="og:url" content="${esc(canonica)}" />` : "",
+  ].filter(Boolean).join("\n    ");
+  const contenido = (nombre: string, valor: string) => (html: string) =>
+    html.replace(new RegExp(`(<meta (?:property|name)="${nombre}" content=")[^"]*(")`), `$1${esc(valor)}$2`);
+  let html = await shell.text();
+  html = html.replace(/<title>[^<]*<\/title>/, `<title>${esc(p.titulo)}</title>`);
+  for (const f of [contenido("og:title", p.titulo), contenido("twitter:title", p.titulo), contenido("og:description", p.descripcion), contenido("twitter:description", p.descripcion), contenido("description", p.descripcion)]) html = f(html);
+  if (!html.includes('name="description"')) html = html.replace("</head>", `    <meta name="description" content="${esc(p.descripcion)}" />\n  </head>`);
+  html = html.replace("</head>", `    ${meta}\n  </head>`);
+  const headers = new Headers(shell.headers);
+  for (const h of ["content-length", "content-encoding", "etag"]) headers.delete(h);
+  headers.set("Content-Type", "text/html; charset=utf-8");
+  headers.set("Cache-Control", "no-cache");
+  if (!p.indexar) headers.set("X-Robots-Tag", "noindex, nofollow");
+  return new Response(html, { status, headers });
+}
+
+/**
+ * Todo lo que no es la API ni /uploads: archivos (los sirve Cloudflare tal cual; si no existen, 404)
+ * y páginas de la app (el HTML con sus etiquetas; si la dirección no existe, 404).
+ */
+export async function servirPagina(req: Request, env: Env): Promise<Response> {
+  const url = new URL(req.url);
+  if (req.method !== "GET" && req.method !== "HEAD") return new Response("Método no permitido", { status: 405 });
+  // El chat de un colmado en su subdominio (colmadoelsol.delywa.com): la app de siempre.
+  if (subdominioDelHost(url.hostname)) return env.ASSETS.fetch(req);
+  if (esArchivo(url.pathname) && url.pathname !== "/index.html") {
+    const r = await env.ASSETS.fetch(req);
+    // Un archivo que no existe no debe devolver la página de la app.
+    if ((r.headers.get("content-type") || "").includes("text/html")) return new Response("No encontrado", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+    return r;
+  }
+  const destino = resolverRuta(url.pathname);
+  if (destino.tipo === "redireccion") return Response.redirect(new URL(destino.destino, SITIO).toString(), 301);
+  const shell = await env.ASSETS.fetch(new Request(new URL("/", url).toString(), { headers: req.headers }));
+  if (!shell.ok) return shell;
+  switch (destino.tipo) {
+    case "publica":
+      return conEtiquetas(shell, destino.pagina, `${SITIO}${destino.ruta === "/" ? "/" : destino.ruta}`, 200);
+    case "privada":
+      return conEtiquetas(shell, destino.pagina, null, 200);
+    case "colmado": {
+      const colmado = await getColmadoByCodigo(getDb(env.DB), destino.codigo).catch(() => undefined);
+      if (!colmado) return conEtiquetas(shell, NO_EXISTE, null, 404);
+      const p = { ...paginaDeColmado(colmado.nombre), indexar: colmado.estado === "activo" };
+      // Solo el chat para pedir es la página del colmado que se indexa; sucursal y menú apuntan a ella.
+      return conEtiquetas(shell, p, `${SITIO}/pedir/${colmado.slug}`, 200);
+    }
+    default:
+      return conEtiquetas(shell, NO_EXISTE, null, 404);
+  }
+}
