@@ -267,6 +267,13 @@
       "when": 1797420310951,
       "tag": "0037_ia_consumo_negocio",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "6",
+      "when": 1797423838345,
+      "tag": "0038_buzon",
+      "breakpoints": true
     }
   ]
 }

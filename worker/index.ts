@@ -1,3 +1,5 @@
+import { buzonRoutes } from "./routes/buzon";
+import { limpiarPapelera, recibirCorreo } from "./lib/buzon";
 import { Hono } from "hono";
 import { erroresWebRoutes } from "./routes/errores-web";
 import { primerDiaRoutes } from "./routes/primer-dia";
@@ -116,6 +118,7 @@ app.route("/", conocimientoRoutes);
 app.route("/", saludRoutes);
 app.route("/", puestaEnMarchaRoutes);
 app.route("/", fiscalRoutes);
+app.route("/", buzonRoutes);
 app.route("/", mostradorRoutes);
 app.route("/", fiadoRoutes);
 app.route("/", pushRoutes);
@@ -154,7 +157,7 @@ export default {
       await pasoRespaldo(env);
       // Avisos de ofertas a los clientes, de a 40 por vuelta.
       await repartirOfertas(env, getDb(env.DB), (c) => enlaceChat(c.slug, urlPublica(env)));
-      if (hora === 3 && primeraVuelta) { await borrarComprobantesHuerfanos(env); await borrarAudiosViejos(env); await limpiarSeguridad(env); await borrarRespaldosViejos(env); await olvidarEquiposViejos(getDb(env.DB)); }
+      if (hora === 3 && primeraVuelta) { await limpiarPapelera(env).catch((e) => console.error("[buzon] papelera", e instanceof Error ? e.message : e)); await borrarComprobantesHuerfanos(env); await borrarAudiosViejos(env); await limpiarSeguridad(env); await borrarRespaldosViejos(env); await olvidarEquiposViejos(getDb(env.DB)); }
       // Cada hora: deja pendiente el pago del período que terminó de cada repartidor (una sola vez).
       if (primeraVuelta) {
         const db = getDb(env.DB);
@@ -175,6 +178,11 @@ export default {
       // 14:00 UTC (10:00 a.m. en RD): aviso de fin de prueba gratis.
       if (hora === 14 && primeraVuelta) await avisosFinDePrueba(env);
     })().catch((err) => console.error("[cron] Tarea diaria falló:", err instanceof Error ? err.message : err)));
+  },
+  /** Correos que llegan por Cloudflare Email Routing («Send to a Worker») al buzón de la plataforma. */
+  async email(message: ForwardableEmailMessage, envBase: Env) {
+    const env = await envEfectivo(envBase);
+    await recibirCorreo(env, { to: message.to, from: message.from, raw: message.raw, setReject: (m) => message.setReject(m), forward: (a) => message.forward(a) });
   },
   /** Cola de avisos de WhatsApp: cada mensaje del cliente lo atiende el bot aquí, sin hacer esperar a Meta. */
   async queue(batch: MessageBatch<unknown>, envBase: Env) {

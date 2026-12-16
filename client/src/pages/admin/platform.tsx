@@ -26,6 +26,7 @@ import { BotChatPanel } from "@/components/admin/BotChatPanel";
 import { PuestaEnMarchaSection } from "@/components/admin/PuestaEnMarchaSection";
 import { MenuPlataforma, type GrupoMenu } from "@/components/admin/MenuPlataforma";
 import { ImpuestosSection } from "@/components/admin/ImpuestosSection";
+import { BuzonSection } from "@/components/admin/BuzonSection";
 import { InicioSection } from "@/components/admin/InicioSection";
 import { SaludSection } from "@/components/admin/SaludSection";
 import { IngresosSection } from "@/components/admin/IngresosSection";
@@ -215,7 +216,7 @@ function whatsappPlaceholder(pais: { codigo: string; prefijoCelular: string } | 
 const MOTIVOS_CORTESIA: Array<[string, string]> = [["demo", "Demo"], ["socio", "Socio"], ["piloto", "Piloto"], ["regalo", "Regalo"], ["otro", "Otro"]];
 const nombreMotivo = (m?: string | null) => MOTIVOS_CORTESIA.find(([k]) => k === m)?.[1] ?? "";
 
-type SectionType = "tipos-negocio" | "plantillas-menu" | "planes" | "negocios" | "jerga" | "system-prompt" | "datos-conocimiento" | "delivery-prompt" | "productos-restringidos" | "paises" | "zip-alert-template" | "integraciones" | "solicitudes" | "seguridad" | "facturacion" | "asistente-pagina" | "salud" | "ingresos" | "privacidad" | "inicio" | "puesta-en-marcha" | "impuestos";
+type SectionType = "tipos-negocio" | "plantillas-menu" | "planes" | "negocios" | "jerga" | "system-prompt" | "datos-conocimiento" | "delivery-prompt" | "productos-restringidos" | "paises" | "zip-alert-template" | "integraciones" | "solicitudes" | "seguridad" | "facturacion" | "asistente-pagina" | "salud" | "ingresos" | "privacidad" | "inicio" | "puesta-en-marcha" | "impuestos" | "buzon";
 
 const tiposNegocioLocal = [
   { value: "colmado", label: "Colmado" },
@@ -3441,6 +3442,7 @@ export default function PlatformAdminPage() {
     { id: "sistema", titulo: "Sistema", items: [
       { id: "salud", etiqueta: "Salud", icono: "salud" },
       { id: "integraciones", etiqueta: "Integraciones", icono: "integraciones" },
+      { id: "buzon", etiqueta: "Buzón", icono: "buzon" },
       { id: "seguridad", etiqueta: "Seguridad", icono: "seguridad" },
       { id: "privacidad", etiqueta: "Privacidad", icono: "privacidad" },
       { id: "paises", etiqueta: "Países", icono: "paises" },
@@ -3501,6 +3503,7 @@ export default function PlatformAdminPage() {
               {activeSection === "ingresos" && <IngresosSection />}
               {activeSection === "puesta-en-marcha" && <PuestaEnMarchaSection onIr={(id) => setActiveSection(id as SectionType)} />}
               {activeSection === "impuestos" && <ImpuestosSection />}
+              {activeSection === "buzon" && <BuzonSection />}
               {activeSection === "inicio" && <InicioSection onIr={(id) => setActiveSection(id as SectionType)} />}
             </>
           )}

@@ -1527,5 +1527,31 @@ export const feCertificacion = sqliteTable("fe_certificacion", {
 });
 export type FeCertificacion = typeof feCertificacion.$inferSelect;
 
+// Buzón de la plataforma: cuentas (soporte@, ventas@…) y sus correos. Solo texto; sin adjuntos.
+export const buzonCuentas = sqliteTable("buzon_cuentas", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  direccion: text("direccion").notNull().unique(), // lo de antes de la @
+  nombre: text("nombre").notNull(),
+  activa: integer("activa", { mode: "boolean" }).notNull().default(true),
+  copia: text("copia"), // reenviar también a este correo (debe estar verificado en Cloudflare)
+  creadoAt: integer("creado_at", { mode: "timestamp_ms" }).default(sql`(cast(unixepoch('subsec') * 1000 as integer))`).notNull(),
+});
+export const buzonMensajes = sqliteTable("buzon_mensajes", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  cuentaId: integer("cuenta_id").notNull(),
+  carpeta: text("carpeta").notNull().default("entrada"), // entrada, enviado, papelera
+  hilo: text("hilo").notNull(),
+  messageId: text("message_id"),
+  de: text("de").notNull().default(""),
+  deNombre: text("de_nombre"),
+  para: text("para").notNull().default(""),
+  asunto: text("asunto").notNull().default(""),
+  texto: text("texto").notNull().default(""),
+  resumen: text("resumen").notNull().default(""),
+  leido: integer("leido", { mode: "boolean" }).notNull().default(false),
+  papeleraAt: integer("papelera_at", { mode: "timestamp_ms" }),
+  fecha: integer("fecha", { mode: "timestamp_ms" }).default(sql`(cast(unixepoch('subsec') * 1000 as integer))`).notNull(),
+}, (t) => [index("buzon_mensajes_cuenta_idx").on(t.cuentaId, t.carpeta, t.fecha), index("buzon_mensajes_msgid_idx").on(t.messageId)]);
+
 export * from "./models/chat";
 export * from "./models/auth";
