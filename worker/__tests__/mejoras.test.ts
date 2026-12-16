@@ -23,7 +23,7 @@ async function login(email: string, password: string) {
 
 beforeAll(async () => {
   t = await createTestApp();
-  [negocio] = await t.db.insert(colmados).values({ nombre: "Colmado Mejoras", slug: "colmado-mejoras", whatsappNumero: "18094440009", direccion: "Calle 9", planId: 1 }).returning();
+  [negocio] = await t.db.insert(colmados).values({ nombre: "Colmado Mejoras", slug: "colmado-mejoras", whatsappNumero: "18094440009", direccion: "Calle 9", planId: 1, horaApertura: "00:00", horaCierre: "24:00" }).returning();
   const d = await createUser(t.db, { idPrefix: "owner", email: "mejoras@delywa.test", password: "mejoras-clave-1", firstName: "Meli", role: "colmado_owner", colmadoId: negocio.id });
   await t.db.update(colmados).set({ ownerUserId: d.id }).where(eq(colmados.id, negocio.id));
   await createUser(t.db, { idPrefix: "admin", email: "salud@delywa.test", password: "salud-clave-12", firstName: "S", role: "platform_admin" });

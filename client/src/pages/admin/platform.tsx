@@ -1836,15 +1836,15 @@ export default function PlatformAdminPage() {
 
   const renderNegociosSection = () => (
     <>
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4 mb-8">
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 md:gap-4 mb-8 [&>*]:min-w-0">
         <Card className="bg-white border-0 shadow-sm hover:shadow-md transition-shadow" data-testid="card-total-negocios">
           <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
                 <p className="text-sm text-slate-500 font-medium">Negocios</p>
                 <p className="text-3xl font-bold text-slate-800">{stats?.totalColmados || 0}</p>
               </div>
-              <div className="p-3 bg-emerald-50 rounded-xl">
+              <div className="shrink-0 p-3 bg-emerald-50 rounded-xl">
                 <Store className="h-6 w-6 text-emerald-600" />
               </div>
             </div>
@@ -1853,12 +1853,12 @@ export default function PlatformAdminPage() {
 
         <Card className="bg-white border-0 shadow-sm hover:shadow-md transition-shadow" data-testid="card-total-deliveries">
           <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
                 <p className="text-sm text-slate-500 font-medium">Deliveries</p>
                 <p className="text-3xl font-bold text-slate-800">{stats?.totalDeliveries || 0}</p>
               </div>
-              <div className="p-3 bg-blue-50 rounded-xl">
+              <div className="shrink-0 p-3 bg-blue-50 rounded-xl">
                 <Users className="h-6 w-6 text-blue-600" />
               </div>
             </div>
@@ -1867,12 +1867,12 @@ export default function PlatformAdminPage() {
 
         <Card className="bg-white border-0 shadow-sm hover:shadow-md transition-shadow" data-testid="card-total-pedidos">
           <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
                 <p className="text-sm text-slate-500 font-medium">Pedidos</p>
                 <p className="text-3xl font-bold text-slate-800">{stats?.totalPedidos || 0}</p>
               </div>
-              <div className="p-3 bg-orange-50 rounded-xl">
+              <div className="shrink-0 p-3 bg-orange-50 rounded-xl">
                 <Package className="h-6 w-6 text-orange-600" />
               </div>
             </div>
@@ -1881,14 +1881,14 @@ export default function PlatformAdminPage() {
 
         <Card className="bg-white border-0 shadow-sm hover:shadow-md transition-shadow" data-testid="card-total-ventas">
           <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
                 <p className="text-sm text-slate-500 font-medium">Ventas</p>
-                <p className="text-2xl md:text-3xl font-bold text-slate-800">
+                <p className="text-2xl xl:text-3xl font-bold text-slate-800 truncate" title={`RD$${parseFloat(stats?.totalVentas || "0").toLocaleString()}`}>
                   RD${parseFloat(stats?.totalVentas || "0").toLocaleString()}
                 </p>
               </div>
-              <div className="p-3 bg-green-50 rounded-xl">
+              <div className="shrink-0 p-3 bg-green-50 rounded-xl">
                 <DollarSign className="h-6 w-6 text-green-600" />
               </div>
             </div>
@@ -3491,7 +3491,7 @@ export default function PlatformAdminPage() {
       </header>
 
       <div className="flex">
-        <aside className="w-64 min-h-[calc(100vh-64px)] bg-white border-r shadow-sm hidden md:block">
+        <aside className="w-64 shrink-0 min-h-[calc(100vh-64px)] bg-white border-r shadow-sm hidden lg:block">
           <nav className="p-4 space-y-5" data-testid="sidebar-nav">
             {gruposMenu.map((g) => (
               <div key={g.id} className="space-y-1">
@@ -3519,7 +3519,7 @@ export default function PlatformAdminPage() {
           </nav>
         </aside>
 
-        <div className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t shadow-lg z-40">
+        <div className="lg:hidden fixed bottom-0 left-0 right-0 bg-white border-t shadow-lg z-40">
           <div className="flex gap-2 overflow-x-auto px-2 pt-2" data-testid="mobile-nav-secciones">
             {grupoActivo.secciones.map((sid) => {
               const item = itemPorId(sid);
@@ -3554,7 +3554,7 @@ export default function PlatformAdminPage() {
           </nav>
         </div>
 
-        <main className="flex-1 p-4 md:p-8 pb-32 md:pb-8">
+        <main className="flex-1 min-w-0 p-4 md:p-8 pb-32 lg:pb-8">
           {isLoading ? (
             <div className="flex justify-center py-12">
               <Loader2 className="w-8 h-8 animate-spin text-emerald-600" />
