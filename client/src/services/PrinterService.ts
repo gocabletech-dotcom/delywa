@@ -19,6 +19,8 @@ interface Pedido {
   productos: string;
   total: string;
   totalConfirmado?: string;
+  itbisMonto?: string | null;
+  propinaMonto?: string | null;
   montoPago?: string;
   necesitaDevuelta?: boolean;
   metodoPago?: string;
@@ -90,7 +92,9 @@ export const printOrderTicket = (
     const entrega = getEntregaTicket(pedido);
     const costoDelivery = entrega.costo;
     const totalPedido = parseFloat(pedido.totalConfirmado || pedido.total) || 0;
-    const subtotalProductos = totalPedido - costoDelivery;
+    const propinaMonto = parseFloat(pedido.propinaMonto || "0") || 0;
+    const itbisMonto = parseFloat(pedido.itbisMonto || "0") || 0;
+    const subtotalProductos = totalPedido - costoDelivery - propinaMonto;
     const montoPago = parseFloat(pedido.montoPago || "0") || 0;
     const devuelta = pedido.necesitaDevuelta ? (montoPago - totalPedido) : 0;
 
@@ -244,6 +248,14 @@ export const printOrderTicket = (
         <span>Subtotal:</span>
         <span>RD$${subtotalProductos.toLocaleString()}</span>
       </div>
+      ${itbisMonto > 0 ? `<div style="display: flex; justify-content: space-between; margin-bottom: 3px; color: #555;">
+        <span>ITBIS:</span>
+        <span>RD$${itbisMonto.toLocaleString()}</span>
+      </div>` : ""}
+      ${propinaMonto > 0 ? `<div style="display: flex; justify-content: space-between; margin-bottom: 3px;">
+        <span>Propina:</span>
+        <span>RD$${propinaMonto.toLocaleString()}</span>
+      </div>` : ""}
       <div style="display: flex; justify-content: space-between; margin-bottom: 3px;">
         <span>${esc(entrega.etiqueta)}:</span>
         <span>RD$${costoDelivery.toLocaleString()}</span>

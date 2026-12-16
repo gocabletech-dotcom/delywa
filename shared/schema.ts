@@ -271,6 +271,12 @@ export const colmados = sqliteTable("colmados", {
   cortesiaDesde: integer("cortesia_desde", { mode: "timestamp_ms" }),
   /** Fecha para volver a mirar si sigue en Cortesía. Es un aviso: no la quita ni la vence. */
   cortesiaRevision: integer("cortesia_revision", { mode: "timestamp_ms" }),
+  /** ITBIS y propina en los pedidos: apagado por defecto. Las tasas salen de Plataforma → Impuestos. */
+  cobrarImpuestos: integer("cobrar_impuestos", { mode: "boolean" }).notNull().default(false),
+  /** Qué tasa de ITBIS usa este negocio: general | reducida | exento. */
+  itbisModo: text("itbis_modo").notNull().default("general"),
+  /** Propina: segun_tipo (según el tipo de negocio) | si | no. */
+  propinaModo: text("propina_modo").notNull().default("segun_tipo"),
 }, (t) => [
   index("colmados_negocio_principal_idx").on(t.negocioPrincipalId),
   index("colmados_owner_idx").on(t.ownerUserId),
@@ -457,6 +463,9 @@ export const pedidos = sqliteTable("pedidos", {
   // estado: "pendiente" | "aceptada" | "rechazada"
   sustituciones: text("sustituciones", { mode: "json" }).$type<Array<{ original: string; nuevo: string; monto?: number; estado: "pendiente" | "aceptada" | "rechazada" }>>().default([]),
   total: numeric("total").notNull(),
+  /** Desglose guardado cuando el negocio cobra impuestos (si no, quedan en 0). */
+  itbisMonto: numeric("itbis_monto").notNull().default("0"),
+  propinaMonto: numeric("propina_monto").notNull().default("0"),
   totalConfirmado: numeric("total_confirmado"),
   // Delivery is the legacy-compatible default. The applied charge is captured
   // on every order so future configuration changes cannot alter its history.
@@ -1258,6 +1267,13 @@ export const productoCostos = sqliteTable("producto_costos", {
  * DELYWA: lo que gasta el día la IA de Cloudflare (Workers AI), en «neuronas» estimadas.
  * El plan gratis da 10,000 al día (se reinicia a las 00:00 UTC); el bot se detiene antes de pasarse.
  */
+/** Neuronas de IA que gastó cada negocio en el día (para el tope de los negocios en Cortesía y para verlo en Plataforma). */
+export const iaConsumoNegocio = sqliteTable("ia_consumo_negocio", {
+  dia: text("dia").notNull(),
+  colmadoId: integer("colmado_id").notNull(),
+  neuronas: real("neuronas").notNull().default(0),
+}, (t) => [primaryKey({ columns: [t.dia, t.colmadoId] })]);
+
 export const iaConsumo = sqliteTable("ia_consumo", {
   dia: text("dia").primaryKey(),
   neuronas: real("neuronas").notNull().default(0),

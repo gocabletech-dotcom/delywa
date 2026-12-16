@@ -14,6 +14,7 @@ type Datos = {
   dias: Array<{ dia: string; mensajes: number; conIa: number; sinEntender: number; notasDeVoz: number }>;
   frases: Array<{ id: number; texto: string; resueltoConIa: boolean; fecha: string; colmado: string | null }>;
   ia?: { dia: string; neuronas: number; llamadasTexto: number; notasDeVoz: number; sinCupo: number; cupo: number; gratis: number; facturas?: number; neuronasFacturas?: number };
+  cortesia?: { tope: number; negocios: Array<{ id: number; nombre: string; usado: number }> };
 };
 
 export function BotChatPanel({ onEnsenar }: { onEnsenar?: (frase: string) => void }) {
@@ -31,7 +32,17 @@ export function BotChatPanel({ onEnsenar }: { onEnsenar?: (frase: string) => voi
       qc.invalidateQueries({ queryKey: ["/api/admin/bot-chat"] });
     } catch (e: any) { toast({ title: "No se pudo guardar", description: e?.message, variant: "destructive" }); }
   };
+  const [tope, setTope] = useState<string>("");
+  const guardarTope = async () => {
+    try {
+      await pedirJSON("PUT", "/api/admin/bot-chat/cupo-cortesia", { cupo: Number(tope) });
+      toast({ title: "Tope guardado" });
+      setTope("");
+      qc.invalidateQueries({ queryKey: ["/api/admin/bot-chat"] });
+    } catch (e: any) { toast({ title: "No se pudo guardar", description: e?.message, variant: "destructive" }); }
+  };
   const ia = data?.ia;
+  const cortesia = data?.cortesia;
   return (
     <Card className="bg-white border-0 shadow-sm" data-testid="panel-bot-chat">
       <CardHeader>
@@ -51,6 +62,24 @@ export function BotChatPanel({ onEnsenar }: { onEnsenar?: (frase: string) => voi
             <div className="flex flex-wrap items-center gap-2">
               <input type="number" min={0} max={ia.gratis} placeholder={String(ia.cupo)} value={cupo} onChange={(e) => setCupo(e.target.value)} className="h-9 w-32 rounded-md border border-slate-300 px-2 text-sm" aria-label="Cupo diario de neuronas" data-testid="input-cupo-ia" />
               <Button size="sm" variant="outline" disabled={!cupo} onClick={guardarCupo} data-testid="btn-guardar-cupo">Cambiar cupo</Button>
+            </div>
+          </div>
+        )}
+        {cortesia && (
+          <div className="rounded-lg border border-slate-200 p-3 space-y-2" data-testid="cupo-cortesia">
+            <p className="font-semibold text-slate-800">Tope de IA por negocio en plan Cortesía</p>
+            <p className="text-sm text-slate-600">
+              {cortesia.tope === 0 ? "Sin tope." : `Cada negocio Cortesía puede usar hasta ${cortesia.tope.toLocaleString("es-DO")} neuronas al día.`} Al llegar al tope el bot sigue por pasos sin IA y los mensajes le llegan al colmado. Así uno solo no gasta el cupo de todos.
+            </p>
+            {cortesia.negocios.length > 0 && (
+              <ul className="text-sm text-slate-600 space-y-0.5" data-testid="uso-cortesia">
+                {cortesia.negocios.map((n) => <li key={n.id}>{n.nombre}: {n.usado.toLocaleString("es-DO")} hoy</li>)}
+              </ul>
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <input type="number" min={0} max={10000} placeholder={String(cortesia.tope)} value={tope} onChange={(e) => setTope(e.target.value)} className="h-9 w-32 rounded-md border border-slate-300 px-2 text-sm" aria-label="Tope diario por negocio Cortesía" data-testid="input-tope-cortesia" />
+              <Button size="sm" variant="outline" disabled={tope === ""} onClick={guardarTope} data-testid="btn-guardar-tope-cortesia">Cambiar tope</Button>
+              <span className="text-xs text-slate-500">0 = sin tope</span>
             </div>
           </div>
         )}

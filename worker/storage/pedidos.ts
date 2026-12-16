@@ -1,3 +1,4 @@
+import { aplicarCargosAlPedido } from "../lib/cargos";
 import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, not, notInArray, or, sql } from "drizzle-orm";
 import { pedidos, ventas, deliveries, colmados, paradasRuta, chatWebSesiones, type Pedido, type Venta, type Delivery } from "@shared/schema";
 import type { Db } from "../db";
@@ -173,9 +174,10 @@ export async function confirmarPedido(
   costoDeliveryAplicado: string,
 ): Promise<boolean> {
   const rows = await db.update(pedidos)
-    .set({ totalConfirmado, total: totalConfirmado, sustituciones, estado: nuevoEstado, costoDeliveryAplicado, costoDeliveryAplicadoFijado: true })
+    .set({ totalConfirmado, total: totalConfirmado, itbisMonto: "0", propinaMonto: "0", sustituciones, estado: nuevoEstado, costoDeliveryAplicado, costoDeliveryAplicadoFijado: true })
     .where(and(eq(pedidos.id, id), eq(pedidos.estado, "pendiente_confirmacion")))
     .returning({ id: pedidos.id });
+  if (rows.length > 0) await aplicarCargosAlPedido(db, id);
   return rows.length > 0;
 }
 
@@ -184,7 +186,8 @@ export async function updatePedidoProductos(db: Db, id: number, productos: unkno
 }
 
 export async function updateProductosYTotalConfirmado(db: Db, id: number, productos: unknown[], totalConfirmado: string): Promise<void> {
-  await db.update(pedidos).set({ productos: JSON.stringify(productos), totalConfirmado }).where(eq(pedidos.id, id));
+  await db.update(pedidos).set({ productos: JSON.stringify(productos), totalConfirmado, itbisMonto: "0", propinaMonto: "0" }).where(eq(pedidos.id, id));
+  await aplicarCargosAlPedido(db, id);
 }
 
 export async function updateMetodoPago(db: Db, id: number, metodoPago: string): Promise<void> {

@@ -1,5 +1,5 @@
-import { eq, sql } from "drizzle-orm";
-import { iaConsumo } from "@shared/schema";
+import { and, eq, sql } from "drizzle-orm";
+import { colmados, iaConsumo, iaConsumoNegocio } from "@shared/schema";
 import type { Db } from "../db";
 import { getConfiguracion } from "../storage/catalogos";
 
@@ -47,8 +47,50 @@ export async function consumoDeHoy(db: Db) {
   return { dia: diaIa(), neuronas: fila?.neuronas ?? 0, llamadasTexto: fila?.llamadasTexto ?? 0, notasDeVoz: fila?.notasDeVoz ?? 0, sinCupo: fila?.sinCupo ?? 0, facturas: fila?.facturas ?? 0, neuronasFacturas: Math.round(fila?.neuronasFacturas ?? 0) };
 }
 
+// ---------- Tope por negocio en Cortesía ----------
+// El cupo gratis es de toda la plataforma. Para que un negocio en Cortesía no se lo gaste todo y deje sin IA a los
+// que pagan, cada uno tiene su propio tope diario (configurable en Plataforma; 0 = sin tope). Es un tope suave:
+// al pasarse, el mensaje le llega al colmado como siempre y el bot sigue con sus reglas, sin IA.
+
+export const CLAVE_CUPO_CORTESIA = "ia_cortesia_neuronas_diarias";
+export const CUPO_CORTESIA_POR_DEFECTO = 1_500;
+
+export async function cupoCortesia(db: Db): Promise<number> {
+  const crudo = (await getConfiguracion(db, CLAVE_CUPO_CORTESIA).catch(() => undefined))?.valor;
+  const v = crudo != null && crudo.trim() !== "" ? Number(crudo) : NaN;
+  return Number.isFinite(v) && v >= 0 ? Math.min(v, NEURONAS_GRATIS) : CUPO_CORTESIA_POR_DEFECTO;
+}
+
+export async function consumoDeNegocio(db: Db, colmadoId: number): Promise<number> {
+  const [f] = await db.select().from(iaConsumoNegocio).where(and(eq(iaConsumoNegocio.dia, diaIa()), eq(iaConsumoNegocio.colmadoId, colmadoId)));
+  return f?.neuronas ?? 0;
+}
+
+/** ¿Este negocio está en Cortesía y ya se pasó (o se pasaría) de su tope de hoy? */
+async function pasaTopeCortesia(db: Db, colmadoId: number | undefined, estimado: number): Promise<boolean> {
+  if (!colmadoId) return false;
+  const [n] = await db.select({ cortesia: colmados.cortesia }).from(colmados).where(eq(colmados.id, colmadoId));
+  if (!n?.cortesia) return false;
+  const tope = await cupoCortesia(db);
+  if (tope <= 0) return false;
+  return (await consumoDeNegocio(db, colmadoId)) + estimado > tope;
+}
+
+async function anotarSinCupo(db: Db) {
+  await db.insert(iaConsumo).values({ dia: diaIa(), sinCupo: 1 })
+    .onConflictDoUpdate({ target: iaConsumo.dia, set: { sinCupo: sql`${iaConsumo.sinCupo} + 1` } }).catch(() => undefined);
+}
+
+async function sumarNegocio(db: Db, colmadoId: number | undefined, neuronas: number) {
+  if (!colmadoId) return;
+  const n = Math.max(0, neuronas);
+  await db.insert(iaConsumoNegocio).values({ dia: diaIa(), colmadoId, neuronas: n })
+    .onConflictDoUpdate({ target: [iaConsumoNegocio.dia, iaConsumoNegocio.colmadoId], set: { neuronas: sql`${iaConsumoNegocio.neuronas} + ${n}` } }).catch(() => undefined);
+}
+
 /** ¿Cabe esta llamada en el cupo de hoy? Si no cabe, lo anota (para verlo en Plataforma). */
-export async function hayCupo(db: Db, tipo: "texto" | "voz", estimado: number): Promise<boolean> {
+export async function hayCupo(db: Db, tipo: "texto" | "voz", estimado: number, colmadoId?: number): Promise<boolean> {
+  if (await pasaTopeCortesia(db, colmadoId, estimado)) { await anotarSinCupo(db); return false; }
   const [cupo, hoy] = await Promise.all([cupoDiario(db), consumoDeHoy(db)]);
   const tope = tipo === "texto" ? cupo * PARTE_TEXTO : cupo;
   if (hoy.neuronas + estimado <= tope) return true;
@@ -57,8 +99,9 @@ export async function hayCupo(db: Db, tipo: "texto" | "voz", estimado: number): 
   return false;
 }
 
-export async function gastar(db: Db, tipo: "texto" | "voz", neuronas: number): Promise<void> {
+export async function gastar(db: Db, tipo: "texto" | "voz", neuronas: number, colmadoId?: number): Promise<void> {
   const n = Math.max(0, neuronas);
+  await sumarNegocio(db, colmadoId, n);
   await db.insert(iaConsumo).values({ dia: diaIa(), neuronas: n, llamadasTexto: tipo === "texto" ? 1 : 0, notasDeVoz: tipo === "voz" ? 1 : 0 })
     .onConflictDoUpdate({
       target: iaConsumo.dia,
@@ -88,7 +131,8 @@ export async function cupoFacturas(db: Db): Promise<number> {
   return Number.isFinite(v) && v >= 0 ? Math.min(v, NEURONAS_GRATIS) : CUPO_FACTURAS_POR_DEFECTO;
 }
 
-export async function hayCupoFactura(db: Db, estimado: number): Promise<boolean> {
+export async function hayCupoFactura(db: Db, estimado: number, colmadoId?: number): Promise<boolean> {
+  if (await pasaTopeCortesia(db, colmadoId, estimado)) { await anotarSinCupo(db); return false; }
   const [total, facturas] = await Promise.all([cupoDiario(db), cupoFacturas(db)]);
   const [fila] = await db.select().from(iaConsumo).where(eq(iaConsumo.dia, diaIa()));
   const ok = (fila?.neuronasFacturas ?? 0) + estimado <= facturas && (fila?.neuronas ?? 0) + estimado <= total;
@@ -97,8 +141,9 @@ export async function hayCupoFactura(db: Db, estimado: number): Promise<boolean>
   return ok;
 }
 
-export async function gastarFactura(db: Db, neuronas: number): Promise<void> {
+export async function gastarFactura(db: Db, neuronas: number, colmadoId?: number): Promise<void> {
   const n = Math.max(0, neuronas);
+  await sumarNegocio(db, colmadoId, n);
   await db.insert(iaConsumo).values({ dia: diaIa(), neuronas: n, neuronasFacturas: n, facturas: 1 })
     .onConflictDoUpdate({ target: iaConsumo.dia, set: { neuronas: sql`${iaConsumo.neuronas} + ${n}`, neuronasFacturas: sql`${iaConsumo.neuronasFacturas} + ${n}`, facturas: sql`${iaConsumo.facturas} + 1` } })
     .catch(() => undefined);

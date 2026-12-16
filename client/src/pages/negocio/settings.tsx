@@ -100,6 +100,9 @@ type Colmado = {
   whatsappAccessToken: string | null;
   tipoNegocio: string;
   impuesto: string | null;
+  cobrarImpuestos?: boolean;
+  itbisModo?: string;
+  propinaModo?: string;
   logo: string | null;
   colorPrimario: string | null;
   descripcion: string | null;
@@ -167,6 +170,9 @@ export default function SettingsPage() {
     tiempoEstimado: "20-30 min",
     pedidoMinimo: "0",
     impuesto: "0",
+    cobrarImpuestos: false,
+    itbisModo: "general",
+    propinaModo: "segun_tipo",
     logo: "",
     colorPrimario: "#17804F",
     horaApertura: "08:00",
@@ -340,6 +346,9 @@ export default function SettingsPage() {
         tiempoEstimado: colmado.tiempoEstimado || "20-30 min",
         pedidoMinimo: colmado.pedidoMinimo || "0",
         impuesto: colmado.impuesto || "0",
+        cobrarImpuestos: !!colmado.cobrarImpuestos,
+        itbisModo: colmado.itbisModo || "general",
+        propinaModo: colmado.propinaModo || "segun_tipo",
         logo: colmado.logo || "",
         colorPrimario: normalizeBusinessColor(colmado.colorPrimario),
         horaApertura: colmado.horaApertura || "08:00",
@@ -805,7 +814,7 @@ export default function SettingsPage() {
                       data-testid="input-impuesto"
                     />
                     <p className="text-xs text-gray-500">
-                      Guarda el porcentaje de ITBIS de tu negocio. Por ahora no se suma automáticamente al total de los pedidos.
+                      Dato antiguo. El ITBIS de los pedidos ya no sale de aquí: se activa en «ITBIS y propina en los pedidos», más abajo, con las tasas de la plataforma.
                     </p>
                   </div>
                   <div className="space-y-2">
@@ -820,6 +829,53 @@ export default function SettingsPage() {
                       Solo el administrador puede cambiar el tipo de negocio
                     </p>
                   </div>
+                </div>
+                <div className="rounded-lg border p-4 space-y-3" data-testid="bloque-impuestos-pedidos">
+                  <label className="flex items-start gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      className="mt-1 h-4 w-4"
+                      checked={!!formData.cobrarImpuestos}
+                      onChange={(e) => setFormData((prev) => ({ ...prev, cobrarImpuestos: e.target.checked }))}
+                      data-testid="check-cobrar-impuestos"
+                    />
+                    <span className="text-sm">
+                      <b>ITBIS y propina en los pedidos.</b> Al confirmar el total, el pedido guarda el ITBIS desglosado y suma la propina si te corresponde. Viene apagado.
+                    </span>
+                  </label>
+                  {formData.cobrarImpuestos && (
+                    <div className="grid gap-4 md:grid-cols-2">
+                      <div className="space-y-2">
+                        <Label htmlFor="itbis-modo">Tasa de ITBIS de tus productos</Label>
+                        <select
+                          id="itbis-modo"
+                          value={formData.itbisModo}
+                          onChange={(e) => handleInputChange("itbisModo", e.target.value)}
+                          className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                          data-testid="select-itbis-modo"
+                        >
+                          <option value="general">Tasa general</option>
+                          <option value="reducida">Tasa reducida</option>
+                          <option value="exento">Exento</option>
+                        </select>
+                        <p className="text-xs text-gray-500">Los precios que pones ya incluyen el ITBIS, salvo que la plataforma indique lo contrario.</p>
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="propina-modo">Propina</Label>
+                        <select
+                          id="propina-modo"
+                          value={formData.propinaModo}
+                          onChange={(e) => handleInputChange("propinaModo", e.target.value)}
+                          className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                          data-testid="select-propina-modo"
+                        >
+                          <option value="segun_tipo">Según el tipo de negocio</option>
+                          <option value="si">Cobrarla siempre</option>
+                          <option value="no">No cobrarla</option>
+                        </select>
+                      </div>
+                    </div>
+                  )}
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="paisId">País y Moneda</Label>

@@ -1,3 +1,4 @@
+import { aplicarCargosAlPedido } from "../lib/cargos";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { avisarPedidoNuevo } from "../lib/push";
 import { conocimientoRelevante } from "../lib/conocimiento";
@@ -259,8 +260,9 @@ export const storage = {
   async updatePedidoProductosYTotal(id: number, productos: any, totalConfirmado: string, sustituciones?: any[]) {
     await ctx().db.update(pedidos).set({
       productos: typeof productos === "string" ? productos : JSON.stringify(productos),
-      totalConfirmado: dinero(totalConfirmado), total: dinero(totalConfirmado), ...(sustituciones ? { sustituciones } : {}),
+      totalConfirmado: dinero(totalConfirmado), total: dinero(totalConfirmado), itbisMonto: "0", propinaMonto: "0", ...(sustituciones ? { sustituciones } : {}),
     }).where(eq(pedidos.id, id));
+    await aplicarCargosAlPedido(ctx().db, id);
   },
   /** Agrega productos a un pedido existente y deja constancia en las notas. */
   async mergePedidoProductos(id: number, nuevos: any[], nuevoTotal: string) {

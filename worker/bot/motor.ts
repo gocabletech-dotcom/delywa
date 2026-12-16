@@ -1,3 +1,4 @@
+import { aplicarCargosAlPedido } from "../lib/cargos";
 import { and, desc, eq, ne, sql } from "drizzle-orm";
 import { mismoTelefono } from "../lib/telefono";
 import { conocimientoParaPrompt } from "../lib/conocimiento";
@@ -294,6 +295,7 @@ async function responderSustitucion(c: Contexto, pedido: typeof pedidos.$inferSe
     sustituciones: nuevas, productos: JSON.stringify(productos), total: total.toFixed(2), totalConfirmado: total.toFixed(2),
     ...(siguiente ? {} : { estado: "pendiente" }),
   }).where(and(eq(pedidos.id, pedido.id), eq(pedidos.estado, "esperando_confirmacion_sustituciones")));
+  await aplicarCargosAlPedido(c.db, pedido.id);
   const inicio = si ? "✅ Perfecto, aceptaste el cambio." : `👍 Entendido, quitamos *${actual.original}* de tu pedido.`;
   if (siguiente) return [{ texto: `${inicio}\n\n📋 *Siguiente cambio:*\n${pregunta(siguiente)}`, opciones: SI_NO }];
 
@@ -402,7 +404,7 @@ async function preguntarIa(c: Contexto, texto: string, paso: string) {
   ]);
   const r = await interpretar(c.env, {
     mensaje: texto, colmado: infoColmado(c.colmado), paso, conocimiento,
-    menu: menu.map((m) => m.nombre), anotado: productosDe(c.sesion).map((p) => p.nombre),
+    menu: menu.map((m) => m.nombre), anotado: productosDe(c.sesion).map((p) => p.nombre), colmadoId: c.colmado.id,
   }, c.db);
   // La IA no puede inventar: solo quedan los productos que el cliente nombró de verdad.
   if (r?.tipo === "productos") {

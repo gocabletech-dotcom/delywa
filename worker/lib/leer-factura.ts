@@ -87,10 +87,10 @@ export function productoParecido(descripcion: string, menu: Array<Pick<MenuProdu
   return mejor?.id ?? null;
 }
 
-export async function leerFactura(env: Env, db: Db, fotosBase64: string[]): Promise<Omit<Borrador, "suplidor" | "lineas"> & { suplidor: Omit<Borrador["suplidor"], "id">; lineas: Array<Omit<LineaLeida, "menuProductoId" | "como">> }> {
+export async function leerFactura(env: Env, db: Db, fotosBase64: string[], colmadoId?: number): Promise<Omit<Borrador, "suplidor" | "lineas"> & { suplidor: Omit<Borrador["suplidor"], "id">; lineas: Array<Omit<LineaLeida, "menuProductoId" | "como">> }> {
   if (!iaDisponible(env)) throw new FacturaIlegible("La lectura de facturas no está disponible ahora. Escríbela a mano.");
   const estimado = neuronasFactura(fotosBase64.length);
-  if (!(await hayCupoFactura(db, estimado))) throw new CupoAgotado();
+  if (!(await hayCupoFactura(db, estimado, colmadoId))) throw new CupoAgotado();
   let r: any;
   try {
     r = await workersAI.run(env, MODELO_FACTURA, {
@@ -107,7 +107,7 @@ export async function leerFactura(env: Env, db: Db, fotosBase64: string[]): Prom
     throw new FacturaIlegible("No pude leer la factura ahora. Intenta otra foto o escríbela a mano.");
   }
   const u = r?.usage;
-  await gastarFactura(db, neuronasFactura(fotosBase64.length, typeof u?.prompt_tokens === "number" ? u.prompt_tokens : undefined, typeof u?.completion_tokens === "number" ? u.completion_tokens : undefined));
+  await gastarFactura(db, neuronasFactura(fotosBase64.length, typeof u?.prompt_tokens === "number" ? u.prompt_tokens : undefined, typeof u?.completion_tokens === "number" ? u.completion_tokens : undefined), colmadoId);
   let crudo: any;
   try { crudo = typeof r?.response === "string" ? JSON.parse(r.response) : r?.response; } catch { crudo = null; }
   if (!crudo || typeof crudo !== "object") throw new FacturaIlegible("No pude leer la factura. Toma la foto de frente, con buena luz y que se vea completa.");

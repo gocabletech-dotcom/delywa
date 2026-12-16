@@ -1,7 +1,7 @@
-import { CLAVE_CUPO, consumoDeHoy, cupoDiario, NEURONAS_GRATIS } from "../lib/cupo-ia";
+import { CLAVE_CUPO, CLAVE_CUPO_CORTESIA, consumoDeHoy, cupoCortesia, cupoDiario, diaIa, NEURONAS_GRATIS } from "../lib/cupo-ia";
 import { Hono, type Context } from "hono";
 import { and, desc, eq, gte, sql } from "drizzle-orm";
-import { botNoEntendidos, botRegistro, colmados, jergaAprendizaje, paises, plantillasJerga } from "@shared/schema";
+import { botNoEntendidos, botRegistro, colmados, iaConsumoNegocio, jergaAprendizaje, paises, plantillasJerga } from "@shared/schema";
 import type { AppEnv } from "../env";
 import { getDb } from "../db";
 import { requireAdmin, requireAuth } from "../lib/auth";
@@ -157,11 +157,25 @@ jergaAprendidaRoutes.get("/api/admin/bot-chat", async (c) => {
   }).from(botRegistro).where(gte(botRegistro.dia, desde)).groupBy(botRegistro.dia).orderBy(desc(botRegistro.dia));
   const frases = await db.select({ id: botNoEntendidos.id, texto: botNoEntendidos.texto, resueltoConIa: botNoEntendidos.resueltoConIa, fecha: botNoEntendidos.fecha, colmado: colmados.nombre })
     .from(botNoEntendidos).leftJoin(colmados, eq(colmados.id, botNoEntendidos.colmadoId)).orderBy(desc(botNoEntendidos.id)).limit(50);
-  const [hoy, cupo] = await Promise.all([consumoDeHoy(db), cupoDiario(db)]);
+  const [hoy, cupo, topeCortesia] = await Promise.all([consumoDeHoy(db), cupoDiario(db), cupoCortesia(db)]);
+  const enCortesia = await db.select({ id: colmados.id, nombre: colmados.nombre, usado: sql<number>`coalesce(${iaConsumoNegocio.neuronas}, 0)` })
+    .from(colmados).leftJoin(iaConsumoNegocio, and(eq(iaConsumoNegocio.colmadoId, colmados.id), eq(iaConsumoNegocio.dia, diaIa())))
+    .where(eq(colmados.cortesia, true));
   return c.json({
+    cortesia: { tope: topeCortesia, negocios: enCortesia.map((n) => ({ id: n.id, nombre: n.nombre, usado: Math.round(Number(n.usado)) })) },
     dias: dias.map((d) => ({ dia: d.dia, mensajes: Number(d.mensajes), conIa: Number(d.conIa), sinEntender: Number(d.sinEntender), notasDeVoz: Number(d.notasDeVoz) })), frases,
     ia: { ...hoy, neuronas: Math.round(hoy.neuronas), cupo, gratis: NEURONAS_GRATIS },
   });
+});
+
+/** Tope diario de IA para cada negocio en Cortesía (neuronas; 0 = sin tope). Nunca más que lo gratis del día. */
+jergaAprendidaRoutes.put("/api/admin/bot-chat/cupo-cortesia", requireAuth, requireAdmin, async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  const cupo = Number(body.cupo);
+  if (!Number.isInteger(cupo) || cupo < 0 || cupo > NEURONAS_GRATIS) return c.json({ error: `El tope debe estar entre 0 (sin tope) y ${NEURONAS_GRATIS.toLocaleString("es-DO")}.` }, 400);
+  c.set("bitacoraDetalle", `cupo-cortesia=${cupo}`);
+  await upsertConfiguracion(getDb(c.env.DB), CLAVE_CUPO_CORTESIA, String(cupo), "Neuronas de IA que cada negocio en Cortesía puede usar al día (0 = sin tope)", "numero");
+  return c.json({ success: true, cupo });
 });
 
 /** Cupo diario de IA (neuronas). Nunca más que el plan gratis, para que no cueste. */

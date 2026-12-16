@@ -33,12 +33,12 @@ export const PISTA_VOZ = "Pedido a un colmado en República Dominicana. Dame dos
   + "huevos, botellón de agua, funda de hielo, refresco, malta, sopita, cuatro, cinco, diez, cincuenta, doscientos.";
 
 /** Nota de voz (base64) → texto en español. `pista`: productos de ese colmado, para que los oiga bien. */
-export async function transcribir(env: Env, base64: string, pista?: string, db?: Db): Promise<string> {
+export async function transcribir(env: Env, base64: string, pista?: string, db?: Db, colmadoId?: number): Promise<string> {
   const initial_prompt = `${PISTA_VOZ}${pista ? ` ${pista}` : ""}`.slice(0, 800);
   const estimado = neuronasVoz(base64.length);
-  if (db && !(await hayCupo(db, "voz", estimado))) throw new CupoAgotado();
+  if (db && !(await hayCupo(db, "voz", estimado, colmadoId))) throw new CupoAgotado();
   const r = await workersAI.run(env, MODELO_VOZ, { audio: base64, language: "es", task: "transcribe", vad_filter: true, initial_prompt });
-  if (db) await gastar(db, "voz", estimado);
+  if (db) await gastar(db, "voz", estimado, colmadoId);
   return String(r?.text ?? "").trim();
 }
 
@@ -79,6 +79,8 @@ export async function interpretar(env: Env, datos: {
   menu?: string[];
   /** Lo que ya lleva anotado el cliente (para entender «otra», «de esa misma»). */
   anotado?: string[];
+  /** Para el tope diario de los negocios en Cortesía. */
+  colmadoId?: number;
 }, db?: Db): Promise<Interpretacion | null> {
   const sistema = `Eres el asistente del chat de un colmado de República Dominicana llamado "${datos.colmado.nombre}".
 Entiendes el español dominicano y su jerga (por ejemplo: "una fría" es una cerveza, "un chin" es un poquito, "un pote" es una botella de ron, "habichuela" son frijoles).
@@ -96,7 +98,7 @@ Responde SOLO con JSON:
 - Si no es ninguna de las dos: tipo "otro" y una respuesta corta que lo invite a decir qué necesita.`;
   if (!iaDisponible(env)) return null;
   const letras = sistema.length + Math.min(datos.mensaje.length, 600);
-  if (db && !(await hayCupo(db, "texto", neuronasTexto(letras, 400)))) return null;
+  if (db && !(await hayCupo(db, "texto", neuronasTexto(letras, 400), datos.colmadoId))) return null;
   try {
     const r = await workersAI.run(env, MODELO_TEXTO, {
       messages: [{ role: "system", content: sistema }, { role: "user", content: datos.mensaje.slice(0, 600) }],
@@ -108,7 +110,7 @@ Responde SOLO con JSON:
       const u = r?.usage;
       await gastar(db, "texto", u && typeof u.prompt_tokens === "number"
         ? u.prompt_tokens * (26_668 / 1_000_000) + (u.completion_tokens ?? 0) * (204_805 / 1_000_000)
-        : neuronasTexto(letras, 200));
+        : neuronasTexto(letras, 200), datos.colmadoId);
     }
     const crudo = typeof r?.response === "string" ? JSON.parse(r.response) : r?.response;
     if (!crudo || typeof crudo !== "object") return null;

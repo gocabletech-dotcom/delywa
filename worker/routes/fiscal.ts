@@ -1,32 +1,18 @@
 import { Hono } from "hono";
 import { eq } from "drizzle-orm";
 import { configuracionSistema } from "@shared/schema";
-import { FISCAL_POR_DEFECTO, validarFiscal, type ConfigFiscal } from "@shared/fiscal";
+import { FISCAL_POR_DEFECTO, validarFiscal } from "@shared/fiscal";
 import type { AppEnv } from "../env";
 import { getDb } from "../db";
 import { requireAdmin, requireAuth } from "../lib/auth";
 import { upsertConfiguracion } from "../storage/catalogos";
+import { CLAVE_FISCAL, leerFiscal } from "../lib/fiscal";
 
 // Plataforma → Impuestos: ITBIS y propina editables. Se guarda en configuracion_sistema (clave fiscal:config),
 // sin tabla nueva. Cada cambio anota quién y cuándo, y la bitácora de cambios lo registra también.
-// IMPORTANTE: esta configuración todavía NO se aplica a los totales de los pedidos.
+// Se aplica a los pedidos solo en los negocios que activen «Cobrar ITBIS y propina» (apagado por defecto).
 export const fiscalRoutes = new Hono<AppEnv>();
 fiscalRoutes.use("/api/admin/fiscal", requireAuth, requireAdmin);
-
-export const CLAVE_FISCAL = "fiscal:config";
-
-export async function leerFiscal(db: ReturnType<typeof getDb>): Promise<ConfigFiscal> {
-  const [fila] = await db.select().from(configuracionSistema).where(eq(configuracionSistema.clave, CLAVE_FISCAL));
-  if (!fila?.valor) return FISCAL_POR_DEFECTO;
-  try {
-    const r = validarFiscal(JSON.parse(fila.valor));
-    if ("error" in r) return FISCAL_POR_DEFECTO;
-    const v = JSON.parse(fila.valor);
-    return { ...r.config, actualizadoPor: v.actualizadoPor ?? null, actualizadoEn: v.actualizadoEn ?? null };
-  } catch {
-    return FISCAL_POR_DEFECTO;
-  }
-}
 
 fiscalRoutes.get("/api/admin/fiscal", async (c) => {
   const db = getDb(c.env.DB);

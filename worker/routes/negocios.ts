@@ -1,4 +1,5 @@
 import { datosCortesia } from "../lib/cortesia";
+import { MODOS_ITBIS, MODOS_PROPINA } from "../lib/cargos";
 import { Hono } from "hono";
 import { fromZodError } from "zod-validation-error";
 import { insertColmadoSchema, type Colmado } from "@shared/schema";
@@ -216,6 +217,16 @@ negocioRoutes.patch("/api/colmados/:id", requireAuth, async (c) => {
       return c.json({ error: "Los días de servicio no son válidos" }, 400);
     }
     updateData.diasServicio = body.diasServicio;
+  }
+  // ITBIS y propina en los pedidos (los puede cambiar el dueño o la plataforma).
+  if (body.cobrarImpuestos !== undefined) updateData.cobrarImpuestos = body.cobrarImpuestos === true;
+  if (body.itbisModo !== undefined) {
+    if (!(MODOS_ITBIS as readonly string[]).includes(String(body.itbisModo))) return c.json({ error: "Tasa de ITBIS no válida (general, reducida o exento)" }, 400);
+    updateData.itbisModo = String(body.itbisModo);
+  }
+  if (body.propinaModo !== undefined) {
+    if (!(MODOS_PROPINA as readonly string[]).includes(String(body.propinaModo))) return c.json({ error: "Propina no válida (según el tipo, sí o no)" }, 400);
+    updateData.propinaModo = String(body.propinaModo);
   }
   if (body.estaAbiertoManual !== undefined) updateData.estaAbiertoManual = Boolean(body.estaAbiertoManual);
   if (body.tituloCompartirPedido !== undefined) updateData.tituloCompartirPedido = body.tituloCompartirPedido || null;

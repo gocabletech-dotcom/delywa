@@ -253,6 +253,20 @@
       "when": 1797392490865,
       "tag": "0035_cortesia_motivo",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "6",
+      "when": 1797420084402,
+      "tag": "0036_impuestos_pedidos",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "6",
+      "when": 1797420310951,
+      "tag": "0037_ia_consumo_negocio",
+      "breakpoints": true
     }
   ]
 }

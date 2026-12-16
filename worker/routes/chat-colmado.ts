@@ -341,7 +341,7 @@ chatColmadoRoutes.post("/api/chat-colmado/sesion/:sessionId/voz", async (c) => {
       // Los productos del menú de este colmado ayudan a que Whisper oiga bien las marcas.
       const delMenu = await db.select({ nombre: menuProductos.nombre }).from(menuProductos)
         .where(eq(menuProductos.colmadoId, s.colmado.negocioPrincipalId || s.colmado.id)).limit(40).catch(() => []);
-      texto = await transcribir(c.env, m[2], delMenu.map((x) => x.nombre).join(", "), db);
+      texto = await transcribir(c.env, m[2], delMenu.map((x) => x.nombre).join(", "), db, s.colmado.id);
     } else if (c.env.OPENAI_API_KEY) {
       // Respaldo si Workers AI no está conectado y hay llave de OpenAI.
       const bytes = Uint8Array.from(atob(m[2]), (ch) => ch.charCodeAt(0));

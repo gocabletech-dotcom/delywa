@@ -208,7 +208,7 @@ comprasRoutes.post("/api/colmados/:id/compras/leer-factura", async (c) => {
   // 15 lecturas al día por negocio: el cupo gratis de IA es de toda la plataforma.
   if (!(await permitirEvento(db, `factura-ia:${negocioId}`, 15, 24 * 3600_000))) return c.json({ error: "Ya leíste 15 facturas hoy con la IA. Escríbela a mano o espera a mañana." }, 429);
   let leido;
-  try { leido = await leerFactura(c.env, db, fotos as string[]); } catch (e) {
+  try { leido = await leerFactura(c.env, db, fotos as string[], negocioId); } catch (e) {
     if (e instanceof CupoAgotado) return c.json({ error: "Se acabó la lectura gratis de facturas de hoy. Escríbela a mano (abajo) o vuelve a intentar mañana.", sinCupo: true }, 429);
     if (e instanceof FacturaIlegible) return c.json({ error: e.message }, 422);
     throw e;
