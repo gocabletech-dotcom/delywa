@@ -41,7 +41,8 @@ async function negocioConfigurable(c: Context<AppEnv>, id: number): Promise<{ co
 // Público: el identificador de la app y el de configuración no son secretos; los usa el botón de Facebook.
 whatsappRoutes.get("/api/meta/config", (c) => {
   const { META_APP_ID: appId, META_CONFIG_ID: configId } = c.env;
-  return c.json(appId && configId ? { configured: true, appId, configId } : { configured: false });
+  const version = graphUrl("").split("/")[3];
+  return c.json(appId && configId ? { configured: true, appId, configId, version } : { configured: false });
 });
 
 whatsappRoutes.post("/api/whatsapp/oauth/callback", requireAuth, async (c) => {
@@ -80,7 +81,37 @@ whatsappRoutes.post("/api/whatsapp/oauth/callback", requireAuth, async (c) => {
   const metaUsuarioId = String(((await yo?.json().catch(() => null)) as any)?.id ?? "");
   await updateColmadoWhatsappConfig(r.db, r.colmado.id, phoneNumberId, accessToken);
   if (/^\d{5,30}$/.test(metaUsuarioId)) await r.db.update(colmados).set({ metaUsuarioId }).where(eq(colmados.id, r.colmado.id));
-  return c.json({ success: true, phoneNumberId, message: "WhatsApp conectado exitosamente" });
+
+  // Lo que Meta pide después del registro integrado (Tech Provider): que la app reciba los avisos de esa
+  // cuenta de WhatsApp (subscribed_apps) y registrar el número para la Cloud API con un PIN de 6 números.
+  // Si falla, el número queda guardado igual y se dice qué falta; se puede volver a conectar.
+  const avisos: string[] = [];
+  const auth = { Authorization: `Bearer ${accessToken}` };
+  if (wabaId) {
+    const sus = await http.fetch(graphUrl(`${wabaId}/subscribed_apps`), { method: "POST", headers: auth }).catch(() => null);
+    if (!sus?.ok) {
+      console.error(`[whatsapp] subscribed_apps falló: HTTP ${sus?.status ?? "sin respuesta"}`);
+      avisos.push("No se pudo activar la recepción de mensajes de esa cuenta de WhatsApp. Vuelve a conectar o avísale a la plataforma.");
+    }
+  } else {
+    avisos.push("Meta no envió la cuenta de WhatsApp (WABA): la recepción de mensajes hay que activarla desde la plataforma.");
+  }
+  const pin = typeof body.pin === "string" && /^\d{6}$/.test(body.pin) ? body.pin : "";
+  if (pin) {
+    const reg = await http.fetch(graphUrl(`${phoneNumberId}/register`), {
+      method: "POST",
+      headers: { ...auth, "Content-Type": "application/json" },
+      body: JSON.stringify({ messaging_product: "whatsapp", pin }),
+    }).catch(() => null);
+    if (!reg?.ok) {
+      const err = (await reg?.json().catch(() => null)) as any;
+      console.error(`[whatsapp] register falló: HTTP ${reg?.status ?? "sin respuesta"}`);
+      avisos.push(`Meta no aceptó registrar el número${err?.error?.message ? `: ${String(err.error.message).slice(0, 200)}` : ""}. Si el número ya tenía un PIN de verificación en dos pasos, conéctalo otra vez con ese PIN.`);
+    }
+  } else {
+    avisos.push("Falta el PIN de 6 números para registrar el número en la Cloud API.");
+  }
+  return c.json({ success: true, phoneNumberId, avisos, message: avisos.length ? "WhatsApp conectado, con pasos pendientes" : "WhatsApp conectado exitosamente" });
 });
 
 // Verificación del webhook de Meta. Sin token configurado no se verifica (el original aceptaba uno fijo de demostración).

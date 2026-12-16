@@ -85,7 +85,7 @@ describe("panel de integraciones", () => {
     expect((await admin.request("GET", "/api/configuracion/integracion:openai_api_key")).status).toBe(404);
     // El botón de Facebook recibe el ID de la app guardado en el panel.
     const meta = await t.client().request("GET", "/api/meta/config");
-    expect(meta.json).toEqual({ configured: true, appId: "123456789", configId: "98765" });
+    expect(meta.json).toMatchObject({ configured: true, appId: "123456789", configId: "98765", version: expect.stringMatching(/^v\d+\.\d+$/) });
   });
 
   it("rechaza valores mal escritos y campos desconocidos", async () => {

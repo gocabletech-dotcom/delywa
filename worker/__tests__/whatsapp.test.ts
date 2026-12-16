@@ -83,7 +83,7 @@ describe("Evolution ya no se usa", () => {
 
 describe("Meta Cloud API", () => {
   it("entrega la configuración pública y verifica el webhook con el token", async () => {
-    expect((await anon.request("GET", "/api/meta/config")).json).toEqual({ configured: true, appId: "app-prueba", configId: "config-prueba" });
+    expect((await anon.request("GET", "/api/meta/config")).json).toEqual({ configured: true, appId: "app-prueba", configId: "config-prueba", version: graphUrl("").split("/")[3] });
     const ok = await anon.raw("GET", "/api/webhook/whatsapp?hub.mode=subscribe&hub.verify_token=token-verificacion-prueba&hub.challenge=12345");
     expect(ok.status).toBe(200);
     expect(await ok.text()).toBe("12345");
@@ -91,7 +91,7 @@ describe("Meta Cloud API", () => {
   });
 
   it("conecta el número con el registro integrado de Meta", async () => {
-    simular({ "oauth/access_token": { body: { access_token: "token-del-negocio" } }, "/phone_numbers": { body: { data: [{ id: "555000111" }] } }, "me?fields=id": { body: { id: "10203040506070" } } });
+    simular({ "oauth/access_token": { body: { access_token: "token-del-negocio" } }, "/phone_numbers": { body: { data: [{ id: "555000111" }] } }, "me?fields=id": { body: { id: "10203040506070" } }, "/subscribed_apps": { body: { success: true } } });
     const datos = { code: "codigo", colmadoId: negocio.id, wabaId: "999000" };
     expect((await ajeno.request("POST", "/api/whatsapp/oauth/callback", datos)).status).toBe(403);
     expect((await operador.request("POST", "/api/whatsapp/oauth/callback", datos)).status).toBe(403);
@@ -103,6 +103,23 @@ describe("Meta Cloud API", () => {
     expect(llamadas[0].url).not.toContain("secreto");
     expect(String(llamadas[0].init!.body)).toContain("client_secret=secreto-de-prueba");
     expect(await negocioActual()).toMatchObject({ whatsappPhoneNumberId: "555000111", whatsappAccessToken: "token-del-negocio", whatsappProvider: "meta" });
+
+    // Sin PIN: queda conectado, avisa que falta registrar; la app sí se suscribe a la cuenta de WhatsApp.
+    expect(res.json.avisos).toEqual([expect.stringContaining("PIN")]);
+    expect(llamadas.some((l) => l.url === graphUrl("999000/subscribed_apps") && l.init?.method === "POST")).toBe(true);
+
+    // Con PIN: registra el número en la Cloud API.
+    simular({ "oauth/access_token": { body: { access_token: "token-del-negocio" } }, "/phone_numbers": { body: { data: [{ id: "555000111" }] } }, "me?fields=id": { body: { id: "10203040506070" } }, "/subscribed_apps": { body: { success: true } }, "/register": { body: { success: true } } });
+    const conPin = await dueno.request("POST", "/api/whatsapp/oauth/callback", { ...datos, pin: "123456" });
+    expect(conPin.json).toMatchObject({ success: true, avisos: [] });
+    const registro = llamadas.find((l) => l.url === graphUrl("555000111/register"))!;
+    expect(JSON.parse(String(registro.init!.body))).toEqual({ messaging_product: "whatsapp", pin: "123456" });
+
+    // Meta rechaza el registro: queda conectado y explica qué pasó.
+    simular({ "oauth/access_token": { body: { access_token: "token-del-negocio" } }, "/phone_numbers": { body: { data: [{ id: "555000111" }] } }, "me?fields=id": { body: { id: "1" } }, "/subscribed_apps": { body: { success: true } }, "/register": { status: 400, body: { error: { message: "Two step verification PIN mismatch" } } } });
+    const malPin = await dueno.request("POST", "/api/whatsapp/oauth/callback", { ...datos, pin: "000000" });
+    expect(malPin.json.success).toBe(true);
+    expect(malPin.json.avisos[0]).toContain("PIN mismatch");
 
     simular({ "oauth/access_token": { status: 400, body: { error: { message: "Código vencido" } } } });
     expect((await dueno.request("POST", "/api/whatsapp/oauth/callback", datos)).json.error).toBe("Código vencido");

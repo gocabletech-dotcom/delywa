@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/hooks/use-auth";
 import NegocioLayout from "@/components/negocio/NegocioLayout";
+import ConectarWhatsApp from "@/components/negocio/ConectarWhatsApp";
 
 export default function WhatsAppConfigPage() {
   const [, setLocation] = useLocation();
@@ -65,6 +66,8 @@ export default function WhatsAppConfigPage() {
   }
 
   const isConfigured = !!colmado?.whatsappConfigured;
+  // Conectar el número es del dueño (y de la plataforma); el resto del equipo solo lo ve.
+  const puedeConectar = roleData?.role === "colmado_owner" || roleData?.role === "platform_admin";
 
   return (
     <NegocioLayout title="WhatsApp" activeNav="whatsapp-config">
@@ -89,7 +92,7 @@ export default function WhatsAppConfigPage() {
                 <AlertCircle className="w-6 h-6 sm:w-8 sm:h-8 text-yellow-600 shrink-0 mt-0.5 sm:mt-0" />
                 <div>
                   <p className="font-semibold text-yellow-900 text-base sm:text-lg">WhatsApp No Configurado</p>
-                  <p className="text-xs sm:text-sm text-yellow-700">Contacta al administrador de la plataforma para configurar WhatsApp en tu negocio</p>
+                  <p className="text-xs sm:text-sm text-yellow-700">{puedeConectar ? "Conecta tu número abajo con el botón de Facebook." : "Pídele al dueño del negocio que conecte el WhatsApp."}</p>
                 </div>
               </div>
             </CardContent>
@@ -104,7 +107,7 @@ export default function WhatsAppConfigPage() {
             </div>
             <CardDescription className="flex items-center gap-1">
               <Lock className="w-3 h-3" />
-              Solo lectura - La configuracion es gestionada por el administrador de la plataforma
+              {puedeConectar ? "Datos del número conectado" : "Solo lectura: el dueño del negocio conecta el WhatsApp"}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -123,19 +126,26 @@ export default function WhatsAppConfigPage() {
           </CardContent>
         </Card>
 
-        <Card className="border-blue-100 bg-blue-50/50">
-          <CardContent className="pt-4 sm:pt-6">
-            <div className="flex items-start gap-3">
-              <Lock className="w-4 h-4 sm:w-5 sm:h-5 text-blue-500 mt-0.5 shrink-0" />
-              <div>
-                <p className="font-medium text-blue-900 text-sm sm:text-base">Necesitas cambios?</p>
-                <p className="text-xs sm:text-sm text-blue-700 mt-1">
-                  Si necesitas modificar la configuracion de WhatsApp, contacta al administrador de la plataforma. El se encarga de configurar y gestionar la conexion de tu negocio.
-                </p>
+        {puedeConectar ? (
+          <Card>
+            <CardHeader>
+              <CardTitle>{isConfigured ? "Volver a conectar" : "Conectar tu WhatsApp"}</CardTitle>
+              <CardDescription>Con la cuenta oficial de WhatsApp Business de Meta.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <ConectarWhatsApp colmadoId={colmadoId} conectado={isConfigured} />
+            </CardContent>
+          </Card>
+        ) : (
+          <Card className="border-blue-100 bg-blue-50/50">
+            <CardContent className="pt-4 sm:pt-6">
+              <div className="flex items-start gap-3">
+                <Lock className="w-4 h-4 sm:w-5 sm:h-5 text-blue-500 mt-0.5 shrink-0" />
+                <p className="text-xs sm:text-sm text-blue-700">Solo el dueño del negocio puede conectar o cambiar el WhatsApp.</p>
               </div>
-            </div>
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+        )}
       </main>
       </div>
     </NegocioLayout>

@@ -53,9 +53,12 @@ export default function MetaReviewPage() {
             <div>
               <p className="font-semibold text-gray-900">whatsapp_business_management</p>
               <p>
-                When a store connects its WhatsApp Business number to Delywa, Delywa reads the phone numbers of that
-                WhatsApp Business Account to find the number to use for that store
-                (<code className="mx-1 rounded bg-gray-100 px-1">GET /&#123;waba-id&#125;/phone_numbers</code>).
+                Stores connect their own WhatsApp Business number with Embedded Signup (the &quot;Conectar WhatsApp con
+                Facebook&quot; button in the Delywa panel). After the store finishes the flow, Delywa exchanges the code
+                for the store&apos;s business token, reads the phone numbers of that WhatsApp Business Account if needed
+                (<code className="mx-1 rounded bg-gray-100 px-1">GET /&#123;waba-id&#125;/phone_numbers</code>), subscribes our app to the
+                account&apos;s webhooks (<code className="mx-1 rounded bg-gray-100 px-1">POST /&#123;waba-id&#125;/subscribed_apps</code>) and
+                registers the number for Cloud API (<code className="mx-1 rounded bg-gray-100 px-1">POST /&#123;phone-number-id&#125;/register</code>).
               </p>
             </div>
           </CardContent>
@@ -106,6 +109,33 @@ export default function MetaReviewPage() {
                 Open <b>Pedidos</b> (Orders, <code className="rounded bg-gray-100 px-1">/negocio/pedidos</code>). The order
                 from Test 1 is in the first column. Press <b>Confirmar</b> (Confirm) and then <b>Confirmar y enviar al
                 cliente</b>. The customer receives the order confirmation on WhatsApp.
+              </Paso>
+            </ol>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader><CardTitle className="text-lg">Test 3 — A store connects its WhatsApp number (whatsapp_business_management)</CardTitle></CardHeader>
+          <CardContent>
+            <ol className="space-y-4">
+              <Paso n={1}>
+                Sign in at <a className="text-[#17804F] underline" href="https://delywa.com/login">https://delywa.com/login</a> with
+                the <b>store owner test user</b> written in the App Review notes.
+              </Paso>
+              <Paso n={2}>
+                In the left menu open <b>WhatsApp</b> (<code className="rounded bg-gray-100 px-1">/negocio/whatsapp-config</code>).
+              </Paso>
+              <Paso n={3}>
+                Type any 6-digit PIN (it becomes the number&apos;s two-step verification PIN) and press
+                <b> Conectar WhatsApp con Facebook</b> (Connect WhatsApp with Facebook).
+              </Paso>
+              <Paso n={4}>
+                Complete Meta&apos;s Embedded Signup window: choose or create a business portfolio and a WhatsApp Business
+                Account, and add and verify a phone number.
+              </Paso>
+              <Paso n={5}>
+                When the window closes, the page shows <b>&quot;WhatsApp conectado exitosamente&quot;</b> (WhatsApp connected)
+                and the card at the top turns green with the connected number.
               </Paso>
             </ol>
           </CardContent>
