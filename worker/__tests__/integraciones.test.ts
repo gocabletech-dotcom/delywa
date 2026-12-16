@@ -116,6 +116,13 @@ describe("panel de integraciones", () => {
     expect(r.json).toMatchObject({ ok: true });
     expect(salientes[0].url).not.toContain("secreto");
     expect((salientes[0].init?.headers as any).Authorization).toBe("Bearer 123456789|secreto-meta-xyz9");
+    // Si Meta la rechaza, se ve su motivo, pero nunca la clave aunque Meta la repitiera.
+    respuesta = () => new Response(JSON.stringify({ error: { message: "Error validating client secret secreto-meta-xyz9", code: 101 } }), { status: 400 });
+    const mal = await admin.request("POST", "/api/admin/integraciones/probar-meta");
+    expect(mal.json.ok).toBe(false);
+    expect(mal.json.mensaje).toContain("Error validating client secret");
+    expect(mal.json.mensaje).toContain("código Meta 101");
+    expect(mal.json.mensaje).not.toContain("secreto-meta-xyz9");
   });
 });
 

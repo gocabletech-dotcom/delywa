@@ -235,9 +235,13 @@ integracionRoutes.post("/api/admin/integraciones/probar-meta", async (c) => {
     const res = await http.fetch(graphUrl(`${appId}?fields=name`), {
       headers: { Authorization: `Bearer ${appId}|${secreto}` }, signal: AbortSignal.timeout(TIEMPO_MAXIMO_MS),
     });
-    const data = (await res.json().catch(() => ({}))) as { name?: string };
+    const data = (await res.json().catch(() => ({}))) as { name?: string; error?: { message?: string; code?: number; error_subcode?: number } };
     if (res.ok) return c.json({ ok: true, mensaje: `Meta reconoce la app${data.name ? ` «${String(data.name).slice(0, 80)}»` : ""}.` });
-    return c.json({ ok: false, mensaje: `Meta rechazó el ID o la clave secreta (código ${res.status}).` });
+    // El motivo de Meta ayuda a saber si falla el ID, la clave o la app (nunca trae la clave). Se quita
+    // cualquier cosa que parezca el token por si acaso.
+    const motivo = String(data.error?.message ?? "").split(secreto).join("•••").split(appId).join(appId).slice(0, 200);
+    const codigo = data.error?.code ? ` · código Meta ${data.error.code}${data.error.error_subcode ? `/${data.error.error_subcode}` : ""}` : "";
+    return c.json({ ok: false, mensaje: `Meta rechazó el ID o la clave secreta (HTTP ${res.status}${codigo})${motivo ? `: ${motivo}` : "."}` });
   } catch {
     return c.json({ ok: false, mensaje: "No se pudo contactar a Meta." });
   }
