@@ -42,7 +42,7 @@ interface Colmado {
   tipoNegocio: string;
   logo: string | null;
   simboloMoneda?: string;
-  tecnologiasHabilitadas?: { api_evo?: boolean; meta?: boolean; link_pedido?: boolean };
+  tecnologiasHabilitadas?: { meta?: boolean; link_pedido?: boolean };
 }
 
 interface Sucursal {

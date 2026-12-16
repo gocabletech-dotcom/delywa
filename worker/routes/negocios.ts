@@ -129,10 +129,9 @@ negocioRoutes.post("/api/user/register-colmado", requireAuth, async (c) => {
 // ---------- Negocios ----------
 
 // La plataforma ve todos los datos del negocio, pero los tokens nunca salen completos del servidor.
-const paraPlataforma = async (db: ReturnType<typeof getDb>) => (await getAllColmados(db)).map((n) => ({
+const paraPlataforma = async (db: ReturnType<typeof getDb>) => (await getAllColmados(db)).map(({ evolutionApiKey: _k, evolutionApiUrl: _u, evolutionInstanceName: _i, ...n }) => ({
   ...n,
   whatsappAccessToken: n.whatsappAccessToken ? `••••${n.whatsappAccessToken.slice(-4)}` : null,
-  evolutionApiKey: n.evolutionApiKey ? `••••${n.evolutionApiKey.slice(-4)}` : null,
 }));
 negocioRoutes.get("/api/colmados", requireAuth, requireAdmin, async (c) => c.json(await paraPlataforma(getDb(c.env.DB))));
 negocioRoutes.get("/api/admin/colmados", requireAuth, requireAdmin, async (c) => c.json(await paraPlataforma(getDb(c.env.DB))));
@@ -279,7 +278,7 @@ negocioRoutes.patch("/api/admin/colmados/:id/tecnologias", requireAuth, requireA
   const id = Number(c.req.param("id"));
   const body = (await c.req.json().catch(() => null)) || {};
   const tecnologias: Record<string, boolean> = {};
-  for (const key of ["api_evo", "meta", "link_pedido"] as const) {
+  for (const key of ["meta", "link_pedido"] as const) {
     if (body[key] !== undefined) tecnologias[key] = Boolean(body[key]);
   }
   if (Object.keys(tecnologias).length === 0) return c.json({ error: "Se requiere al menos una tecnología" }, 400);

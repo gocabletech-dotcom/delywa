@@ -1,17 +1,15 @@
 import { Hono, type Context } from "hono";
 import { eq } from "drizzle-orm";
-import { avisosEnviados, colmados, metaWebhookEventos, type Colmado } from "@shared/schema";
+import { avisosEnviados, colmados, type Colmado } from "@shared/schema";
 import type { AppEnv, Env } from "../env";
 import { getDb } from "../db";
 import { enviarWhatsApp, urlPublica } from "../lib/mensajeria";
 import { enModoLimitado, MENSAJE_LIMITADO } from "../lib/estado-plan";
-import { getColmadoPorInstancia } from "../storage/colmados";
 import { timingSafeEqual } from "../lib/password";
-import { credencialesEvolution, firmaWebhookEvolution, instanciaValida } from "../lib/whatsapp";
 import { ejecutar, type AppLike } from "../chat/adaptador";
 import { registrarWebhooks } from "../chat/motor-whatsapp";
 
-// Mensajes entrantes de WhatsApp (Meta y Evolution).
+// Mensajes entrantes de WhatsApp (Meta).
 //
 // El webhook solo comprueba que el aviso es legítimo, lo deja en la cola y
 // responde enseguida; el bot (worker/chat/motor-whatsapp.ts, código del
@@ -20,9 +18,7 @@ import { registrarWebhooks } from "../chat/motor-whatsapp";
 // podía dar el aviso por perdido y reenviarlo.
 export const webhookRoutes = new Hono<AppEnv>();
 
-export type AvisoWebhook =
-  | { tipo: "meta"; body: unknown }
-  | { tipo: "evolution"; instancia: string; body: unknown };
+export type AvisoWebhook = { tipo: "meta"; body: unknown };
 
 const manejadores = new Map<string, (req: any, res: any) => any>();
 const registro: AppLike = {
@@ -43,16 +39,10 @@ async function enModoLimitadoWhatsApp(env: Env, aviso: AvisoWebhook): Promise<bo
   const db = getDb(env.DB);
   const body = aviso.body as any;
   let colmado: Colmado | undefined, cliente: string | undefined;
-  if (aviso.tipo === "meta") {
-    const valor = body?.entry?.[0]?.changes?.[0]?.value;
-    const id = valor?.metadata?.phone_number_id;
-    if (id) [colmado] = await db.select().from(colmados).where(eq(colmados.whatsappPhoneNumberId, String(id)));
-    cliente = valor?.messages?.[0]?.from;
-  } else {
-    colmado = await getColmadoPorInstancia(db, aviso.instancia);
-    const k = body?.data?.key;
-    if (k && !k.fromMe && typeof k.remoteJid === "string" && k.remoteJid.endsWith("@s.whatsapp.net")) cliente = k.remoteJid.split("@")[0];
-  }
+  const valor = body?.entry?.[0]?.changes?.[0]?.value;
+  const id = valor?.metadata?.phone_number_id;
+  if (id) [colmado] = await db.select().from(colmados).where(eq(colmados.whatsappPhoneNumberId, String(id)));
+  cliente = valor?.messages?.[0]?.from;
   if (!colmado || !(await enModoLimitado(db, colmado))) return false;
   if (cliente) {
     const dia = new Date().toISOString().slice(0, 10);
@@ -63,10 +53,11 @@ async function enModoLimitadoWhatsApp(env: Env, aviso: AvisoWebhook): Promise<bo
 }
 
 export async function procesarAviso(env: Env, aviso: AvisoWebhook, demoraMs: [number, number] = pausas.enCola): Promise<void> {
+  // Avisos de Evolution que quedaron en la cola antes de quitarlo: se descartan.
+  if ((aviso as { tipo?: string }).tipo !== "meta") return;
   if (await enModoLimitadoWhatsApp(env, aviso)) return;
   const base = { env, db: getDb(env.DB), origen: urlPublica(env), demoraMs };
-  if (aviso.tipo === "meta") await ejecutar(base, manejadores, "POST /api/webhook/whatsapp", { body: aviso.body });
-  else await ejecutar(base, manejadores, "POST /api/webhook/evolution/:instanceName", { body: aviso.body, params: { instanceName: aviso.instancia } });
+  await ejecutar(base, manejadores, "POST /api/webhook/whatsapp", { body: aviso.body });
 }
 
 const LIMITE_COLA_BYTES = 100_000; // un mensaje de Queues admite hasta 128 KB
@@ -107,33 +98,5 @@ webhookRoutes.post("/api/webhook/whatsapp", async (c) => {
   const traeMensajes = body?.object === "whatsapp_business_account" && Array.isArray(body.entry)
     && body.entry.some((e: any) => Array.isArray(e?.changes) && e.changes.some((ch: any) => ch?.field === "messages" && Array.isArray(ch?.value?.messages) && ch.value.messages.length));
   if (traeMensajes) await despachar(c, { tipo: "meta", body }, crudo.length);
-  return c.body(null, 200);
-});
-
-// ---------- Evolution ----------
-
-webhookRoutes.post("/api/webhook/evolution/:instanceName", async (c) => {
-  const instancia = c.req.param("instanceName");
-  if (!instanciaValida(instancia)) return c.body(null, 404);
-  const db = getDb(c.env.DB);
-  const colmado = await getColmadoPorInstancia(db, instancia);
-  const credenciales = colmado ? credencialesEvolution(colmado) : null;
-  if (!credenciales) return c.body(null, 404);
-  // El original aceptaba cualquier aviso: quien conociera el nombre de la instancia podía hacerse pasar por un cliente.
-  if (!iguales(c.req.query("firma") ?? "", await firmaWebhookEvolution(credenciales))) return c.body(null, 403);
-
-  const crudo = await c.req.text();
-  if (crudo.length > 1_000_000) return c.body(null, 413);
-  let body: any;
-  try { body = JSON.parse(crudo); } catch { return c.body(null, 200); }
-  const data = body?.data;
-  if (body?.event !== "messages.upsert" || !data || data.key?.fromMe) return c.body(null, 200);
-  // Evolution puede repetir un aviso: cada mensaje se atiende una sola vez.
-  const idMensaje = typeof data.key?.id === "string" ? data.key.id.slice(0, 120) : "";
-  if (idMensaje) {
-    const nuevo = await db.insert(metaWebhookEventos).values({ eventId: `evolution:${instancia}:${idMensaje}` }).onConflictDoNothing().returning();
-    if (!nuevo.length) return c.body(null, 200);
-  }
-  await despachar(c, { tipo: "evolution", instancia, body }, crudo.length);
   return c.body(null, 200);
 });

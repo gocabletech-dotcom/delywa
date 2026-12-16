@@ -83,14 +83,13 @@ export async function enrichColmadoWithMoneda<T extends { paisId?: number | null
 /**
  * Quita las credenciales antes de enviar un negocio al navegador.
  * `conAcceso` = el usuario administra ese negocio; el público nunca recibe
- * llaves de Evolution, el prompt del bot ni el id del dueño.
+ * el prompt del bot ni el id del dueño. Las columnas de Evolution (ya sin uso) no salen nunca.
  */
 export function toSafeColmado<T extends Partial<Colmado>>(colmado: T, conAcceso: boolean) {
-  const { whatsappAccessToken, evolutionApiKey, evolutionApiUrl, botPromptCustom, ownerUserId, ...publico } = colmado;
+  const { whatsappAccessToken, evolutionApiKey: _k, evolutionApiUrl: _u, evolutionInstanceName: _i, botPromptCustom, ownerUserId, ...publico } = colmado;
   const whatsappConfigured = Boolean(colmado.whatsappPhoneNumberId && whatsappAccessToken);
   if (!conAcceso) return { ...publico, whatsappConfigured };
-  // La llave de Evolution nunca vuelve completa al panel: solo sus últimos 4 caracteres.
-  return { ...publico, evolutionApiKey: evolutionApiKey ? `••••${evolutionApiKey.slice(-4)}` : null, evolutionApiUrl, botPromptCustom, ownerUserId, whatsappConfigured };
+  return { ...publico, botPromptCustom, ownerUserId, whatsappConfigured };
 }
 
 // ---------- Slugs ----------
@@ -247,9 +246,4 @@ export async function aplicarPlantillaMenu(db: Db, colmadoId: number, tipoNegoci
   const inserts = chunkRows(productos, 7).map((chunk) => db.insert(menuProductos).values(chunk));
   await db.batch(inserts as [typeof inserts[0], ...typeof inserts]);
   return productos.length;
-}
-
-export async function getColmadoPorInstancia(db: Db, instancia: string): Promise<Colmado | undefined> {
-  const [row] = await db.select().from(colmados).where(eq(colmados.evolutionInstanceName, instancia));
-  return row;
 }

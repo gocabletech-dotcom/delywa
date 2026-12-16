@@ -126,12 +126,9 @@ async function notifyOwnerIfZipAlertThresholdReached(
         "Esto podría indicar una regresión en el prompt del bot. Revisa el flujo de direcciones y la configuración del país.",
       ].join("\n");
 
-      // Evolution supports free-form text. Meta requires an approved template
-      // for proactive owner alerts because the owner may be outside the
-      // customer-service window.
-      const enviado = colmado.whatsappProvider === "evolution"
-        ? await sendWhatsAppMessageSmart(colmado, colmado.whatsappNumero, mensaje)
-        : await sendZipAlertMetaTemplate(colmado, colmado.whatsappNumero, count);
+      // Meta requires an approved template for proactive owner alerts because
+      // the owner may be outside the customer-service window.
+      const enviado = await sendZipAlertMetaTemplate(colmado, colmado.whatsappNumero, count);
 
       // Record the attempt even when the provider rejects it, so a failure
       // cannot cause an outbound retry for every subsequent ZIP event.

@@ -132,7 +132,7 @@ conversacionRoutes.post("/api/conversaciones/:id/send", requireAuth, async (c) =
   }
 
   // Ventana de 24 horas de Meta: solo aplica si la respuesta sale por la API de Meta.
-  if (hayWhatsApp && colmado.whatsappProvider !== "evolution" && !chatWeb) {
+  if (hayWhatsApp && !chatWeb) {
     const ultimo = await getUltimoMensajeCliente(db, conversacion.id);
     if (!ultimo) {
       return c.json({

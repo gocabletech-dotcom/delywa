@@ -88,12 +88,11 @@ class Respuesta {
 
 export type Resultado = { status: number; body: unknown };
 
-/** Texto del cliente dentro de un aviso de Meta o de Evolution (si lo hay). */
+/** Texto del cliente dentro de un aviso de Meta (si lo hay). */
 function textoDelAviso(body: any): string | undefined {
   const meta = body?.entry?.[0]?.changes?.[0]?.value?.messages?.[0];
-  const evo = body?.data?.message;
   const texto = meta?.text?.body ?? meta?.button?.text ?? meta?.interactive?.button_reply?.title
-    ?? evo?.conversation ?? evo?.extendedTextMessage?.text ?? body?.message;
+    ?? body?.message;
   return typeof texto === "string" ? texto.slice(0, 1000) : undefined;
 }
 
@@ -377,10 +376,6 @@ export const storage = {
 
   async getColmadoByPhoneNumberId(phoneNumberId: string) {
     const [c] = await ctx().db.select().from(colmados).where(eq(colmados.whatsappPhoneNumberId, String(phoneNumberId)));
-    return recordarNegocio(c);
-  },
-  async getColmadoByEvolutionInstance(instancia: string) {
-    const [c] = await ctx().db.select().from(colmados).where(eq(colmados.evolutionInstanceName, String(instancia)));
     return recordarNegocio(c);
   },
   /** Cada aviso de Meta se procesa una sola vez, aunque Meta lo reenvíe. */

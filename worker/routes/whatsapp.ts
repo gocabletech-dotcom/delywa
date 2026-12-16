@@ -11,12 +11,10 @@ import { requireAuth } from "../lib/auth";
 import { timingSafeEqual } from "../lib/password";
 import { urlPublica } from "../lib/mensajeria";
 import { soloDigitos } from "../lib/telefono";
-import {
-  credencialesEvolution, evolution, firmaWebhookEvolution, graphUrl, http, instanciaValida, urlEvolutionValida,
-} from "../lib/whatsapp";
-import { getColmado, isOwnerOfColmado, updateColmado, updateColmadoWhatsappConfig } from "../storage/colmados";
+import { graphUrl, http } from "../lib/whatsapp";
+import { getColmado, isOwnerOfColmado, updateColmadoWhatsappConfig } from "../storage/colmados";
 
-// Conexión de WhatsApp de cada negocio: Meta (registro integrado) y Evolution API.
+// Conexión de WhatsApp de cada negocio: Meta (registro integrado).
 export const whatsappRoutes = new Hono<AppEnv>();
 
 async function cuerpo(c: Context<AppEnv>): Promise<Record<string, any>> {
@@ -25,7 +23,7 @@ async function cuerpo(c: Context<AppEnv>): Promise<Record<string, any>> {
 
 /**
  * Conectar o cambiar el WhatsApp de un negocio es solo del dueño o de la plataforma.
- * En el original cualquier usuario con sesión podía cambiar la conexión de Evolution de cualquier negocio.
+ * En el original cualquier usuario con sesión podía cambiar la conexión de WhatsApp de cualquier negocio.
  */
 async function negocioConfigurable(c: Context<AppEnv>, id: number): Promise<{ colmado: Colmado; db: Db } | { error: Response }> {
   const db = getDb(c.env.DB);
@@ -178,66 +176,4 @@ whatsappRoutes.get("/api/deletion-status/:confirmationCode", async (c) => {
   const [s] = await getDb(c.env.DB).select().from(solicitudesEliminacion).where(eq(solicitudesEliminacion.confirmationCode, c.req.param("confirmationCode")));
   if (!s) return c.json({ error: "Deletion request not found" }, 404);
   return c.json({ confirmation_code: s.confirmationCode, status: s.estado, requested_at: s.fechaSolicitud, completed_at: s.fechaCompletado, data_deleted: s.datosEliminados });
-});
-
-// ---------- Evolution API ----------
-
-whatsappRoutes.post("/api/colmados/:id/evolution-config", requireAuth, async (c) => {
-  const r = await negocioConfigurable(c, Number(c.req.param("id")));
-  if ("error" in r) return r.error;
-  const body = await cuerpo(c);
-  const url = urlEvolutionValida(body.evolutionApiUrl);
-  if (!url) return c.json({ error: "La dirección de Evolution API debe ser pública y empezar con https://" }, 400);
-  if (!instanciaValida(body.evolutionInstanceName)) return c.json({ error: "Nombre de instancia inválido (letras, números, guion, punto o guion bajo)" }, 400);
-  // Si no se envía la llave se conserva la guardada: el panel nunca la recibe de vuelta.
-  // (También si llega la versión enmascarada "••••1234" que muestra el panel.)
-  const enviada = typeof body.evolutionApiKey === "string" ? body.evolutionApiKey.trim() : "";
-  const apiKey = enviada && !enviada.includes("•") ? enviada.slice(0, 300) : r.colmado.evolutionApiKey;
-  if (!apiKey) return c.json({ error: "Se requiere la llave de Evolution API" }, 400);
-  await updateColmado(r.db, r.colmado.id, { evolutionApiUrl: url, evolutionApiKey: apiKey, evolutionInstanceName: body.evolutionInstanceName, whatsappProvider: "evolution" });
-  return c.json({ success: true });
-});
-
-async function conEvolution(c: Context<AppEnv>) {
-  const r = await negocioConfigurable(c, Number(c.req.param("id")));
-  if ("error" in r) return r;
-  const credenciales = credencialesEvolution(r.colmado);
-  if (!credenciales) return { error: c.json({ error: "Evolution API not configured" }, 400) };
-  return { ...r, credenciales };
-}
-
-whatsappRoutes.post("/api/colmados/:id/evolution-test", requireAuth, async (c) => {
-  const r = await conEvolution(c);
-  if ("error" in r) return r.error;
-  const res = await evolution(r.credenciales, "GET", "instance/connectionState");
-  if (!res.ok) return c.json({ connected: false, error: res.status ? `Evolution respondió HTTP ${res.status}` : "Evolution no respondió" });
-  const estado = res.data?.state ?? res.data?.instance?.state;
-  return c.json({ connected: estado === "open", data: { state: estado ?? null } });
-});
-
-whatsappRoutes.get("/api/colmados/:id/evolution-qr", requireAuth, async (c) => {
-  const r = await conEvolution(c);
-  if ("error" in r) return r.error;
-  const res = await evolution(r.credenciales, "GET", "instance/connect");
-  if (!res.ok || !res.data) return c.json({ error: "Could not get QR code" }, 502);
-  return c.json(res.data);
-});
-
-whatsappRoutes.post("/api/colmados/:id/evolution-logout", requireAuth, async (c) => {
-  const r = await conEvolution(c);
-  if ("error" in r) return r.error;
-  const res = await evolution(r.credenciales, "DELETE", "instance/logout");
-  if (!res.ok) return c.json({ error: "No se pudo cerrar la sesión en Evolution" }, 502);
-  return c.json({ success: true, data: res.data });
-});
-
-whatsappRoutes.post("/api/colmados/:id/evolution-webhook", requireAuth, async (c) => {
-  const r = await conEvolution(c);
-  if ("error" in r) return r.error;
-  const base = urlPublica(c.env, new URL(c.req.url).origin);
-  // La firma en la dirección permite aceptar solo los avisos de la instancia de este negocio.
-  const webhookUrl = `${base}/api/webhook/evolution/${encodeURIComponent(r.credenciales.instancia)}?firma=${await firmaWebhookEvolution(r.credenciales)}`;
-  const res = await evolution(r.credenciales, "POST", "webhook/set", { url: webhookUrl, webhook_by_events: false, webhook_base64: false, events: ["MESSAGES_UPSERT"] });
-  if (!res.ok) return c.json({ error: "Evolution no aceptó el webhook" }, 502);
-  return c.json({ success: true, webhookUrl, data: res.data });
 });

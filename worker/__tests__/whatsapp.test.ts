@@ -1,6 +1,6 @@
 // @vitest-environment node
 // Pruebas con D1 local en memoria, datos inventados y servicios simulados:
-// ninguna petición sale a Meta ni a Evolution, y nunca se toca la base real.
+// ninguna petición sale a Meta, y nunca se toca la base real.
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { colmados, solicitudesEliminacion, whatsappConversaciones, whatsappMensajes } from "@shared/schema";
@@ -9,7 +9,7 @@ import { createUser, setUserSucursalIds } from "../storage/users";
 import { addMensaje } from "../storage/conversaciones";
 import { getColmado } from "../storage/colmados";
 import { enviarWhatsApp, whatsappDisponible } from "../lib/mensajeria";
-import { firmaWebhookEvolution, graphUrl, http, urlEvolutionValida } from "../lib/whatsapp";
+import { graphUrl, http } from "../lib/whatsapp";
 
 let t: Awaited<ReturnType<typeof createTestApp>>;
 type Client = ReturnType<Awaited<ReturnType<typeof createTestApp>>["client"]>;
@@ -59,56 +59,25 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(async () => { await t?.dispose(); });
 
-describe("Evolution API", () => {
-  const config = { evolutionApiUrl: "https://evo.ejemplo.test/", evolutionApiKey: "llave-evo", evolutionInstanceName: "tienda_1" };
-
-  it("solo el dueño o la plataforma conectan Evolution, y solo a direcciones públicas https", async () => {
-    expect((await anon.request("POST", `/api/colmados/${negocio.id}/evolution-config`, config)).status).toBe(401);
-    expect((await ajeno.request("POST", `/api/colmados/${negocio.id}/evolution-config`, config)).status).toBe(403);
-    expect((await operador.request("POST", `/api/colmados/${negocio.id}/evolution-config`, config)).status).toBe(403);
-    for (const mala of ["http://evo.ejemplo.test", "https://localhost:8080", "https://10.0.0.5", "https://169.254.169.254/latest", "https://servidor", "ftp://evo.ejemplo.test", "nada"]) {
-      expect((await dueno.request("POST", `/api/colmados/${negocio.id}/evolution-config`, { ...config, evolutionApiUrl: mala })).status, mala).toBe(400);
+describe("Evolution ya no se usa", () => {
+  it("las direcciones de Evolution ya no existen", async () => {
+    for (const ruta of ["evolution-config", "evolution-test", "evolution-qr", "evolution-logout", "evolution-webhook"]) {
+      expect((await dueno.request("POST", `/api/colmados/${negocio.id}/${ruta}`, {})).status, ruta).toBeGreaterThanOrEqual(400);
+      expect((await dueno.request("POST", `/api/colmados/${negocio.id}/${ruta}`, {})).status, ruta).not.toBe(200);
     }
-    expect((await dueno.request("POST", `/api/colmados/${negocio.id}/evolution-config`, { ...config, evolutionInstanceName: "con espacios/../x" })).status).toBe(400);
-    expect((await dueno.request("POST", `/api/colmados/${negocio.id}/evolution-config`, config)).status).toBe(200);
-    expect(await negocioActual()).toMatchObject({ evolutionApiUrl: "https://evo.ejemplo.test", whatsappProvider: "evolution" });
-    // Guardar sin llave conserva la que ya estaba.
-    await dueno.request("POST", `/api/colmados/${negocio.id}/evolution-config`, { ...config, evolutionApiKey: "" });
-    expect((await negocioActual()).evolutionApiKey).toBe("llave-evo");
   });
 
-  it("prueba la conexión, pide el QR y registra el webhook firmado", async () => {
-    simular({ "instance/connectionState/tienda_1": { body: { instance: { state: "open" } } }, "instance/connect/tienda_1": { body: { base64: "qr" } }, "webhook/set/tienda_1": { body: { ok: true } } });
-    expect((await ajeno.request("POST", `/api/colmados/${negocio.id}/evolution-test`)).status).toBe(403);
-    expect((await ajeno.request("POST", `/api/colmados/${otro.id}/evolution-test`)).status).toBe(400);
-    expect((await dueno.request("POST", `/api/colmados/${negocio.id}/evolution-test`)).json).toEqual({ connected: true, data: { state: "open" } });
-    expect(llamadas[0].url).toBe("https://evo.ejemplo.test/instance/connectionState/tienda_1");
-    expect((llamadas[0].init!.headers as any).apikey).toBe("llave-evo");
-    expect((await dueno.request("GET", `/api/colmados/${negocio.id}/evolution-qr`)).json).toEqual({ base64: "qr" });
-
-    const hook = await dueno.request("POST", `/api/colmados/${negocio.id}/evolution-webhook`);
-    const firma = await firmaWebhookEvolution({ apiKey: "llave-evo", instancia: "tienda_1" });
-    expect(hook.json.webhookUrl).toBe(`https://delywa.com/api/webhook/evolution/tienda_1?firma=${firma}`);
-    expect(JSON.parse(String(llamadas.at(-1)!.init!.body))).toMatchObject({ url: hook.json.webhookUrl, events: ["MESSAGES_UPSERT"] });
-
-    simular({ connectionState: { status: 500 } });
-    expect((await dueno.request("POST", `/api/colmados/${negocio.id}/evolution-test`)).json).toEqual({ connected: false, error: "Evolution respondió HTTP 500" });
-  });
-
-  it("envía por Evolution solo si la plataforma habilitó la tecnología", async () => {
+  it("un negocio que aún tiene datos de Evolution no envía por ahí: sin Meta habilitada no hay canal", async () => {
     simular({ "message/sendText": { body: { key: {} } } });
+    await t.db.update(colmados).set({
+      whatsappProvider: "evolution", evolutionApiUrl: "https://evo.ejemplo.test", evolutionApiKey: "llave-evo", evolutionInstanceName: "tienda_1",
+      tecnologiasHabilitadas: {},
+    }).where(eq(colmados.id, negocio.id));
     expect(whatsappDisponible(t.env, await negocioActual())).toBe(false);
     expect(await enviarWhatsApp(t.env, await negocioActual(), "+1 (809) 555-0001", "Hola")).toBe(false);
     expect(llamadas).toHaveLength(0);
-
-    await t.db.update(colmados).set({ tecnologiasHabilitadas: { api_evo: true } }).where(eq(colmados.id, negocio.id));
-    expect(whatsappDisponible(t.env, await negocioActual())).toBe(true);
-    expect(await enviarWhatsApp(t.env, await negocioActual(), "+1 (809) 555-0001", "Hola")).toBe(true);
-    expect(llamadas[0].url).toBe("https://evo.ejemplo.test/message/sendText/tienda_1");
-    expect(JSON.parse(String(llamadas[0].init!.body))).toEqual({ number: "18095550001", text: "Hola" });
-
-    simular({ "message/sendText": { status: 401 } });
-    expect(await enviarWhatsApp(t.env, await negocioActual(), "18095550001", "Hola")).toBe(false);
+    // Se deja el negocio como estaba para las pruebas de Meta.
+    await t.db.update(colmados).set({ whatsappProvider: "meta", evolutionApiUrl: null, evolutionApiKey: null, evolutionInstanceName: null }).where(eq(colmados.id, negocio.id));
   });
 });
 
@@ -213,10 +182,7 @@ describe("eliminación de datos de Meta", () => {
 });
 
 describe("utilidades", () => {
-  it("valida direcciones de Evolution y usa una versión vigente de la Graph API", () => {
-    expect(urlEvolutionValida("https://api.midominio.com/evo/")).toBe("https://api.midominio.com/evo");
-    expect(urlEvolutionValida("https://usuario:clave@api.midominio.com")).toBeNull();
-    expect(urlEvolutionValida("https://[::1]/")).toBeNull();
+  it("usa una versión vigente de la Graph API", () => {
     expect(graphUrl("/123/messages")).toBe("https://graph.facebook.com/v24.0/123/messages");
   });
 });

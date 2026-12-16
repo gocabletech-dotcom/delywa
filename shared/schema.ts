@@ -246,7 +246,7 @@ export const colmados = sqliteTable("colmados", {
   // Optional title and description shown when a customer tracking link is shared.
   tituloCompartirPedido: text("titulo_compartir_pedido"),
   descripcionCompartirPedido: text("descripcion_compartir_pedido"),
-  // Evolution API fields (alternative to Meta WhatsApp API)
+  // Evolution API: ya no se usa. Las columnas se conservan para no borrar datos guardados.
   evolutionApiUrl: text("evolution_api_url"),
   evolutionApiKey: secreto("evolution_api_key"),
   evolutionInstanceName: text("evolution_instance_name"),
@@ -257,7 +257,7 @@ export const colmados = sqliteTable("colmados", {
   codigoPostal: text("codigo_postal"),
   // Technology flags: which channels/integrations are enabled for this colmado
   tecnologiasHabilitadas: text("tecnologias_habilitadas", { mode: "json" })
-    .$type<{ api_evo?: boolean; meta?: boolean; link_pedido?: boolean }>()
+    .$type<{ meta?: boolean; link_pedido?: boolean }>()
     .default({}),
   // Custom system prompt set by the colmado owner (overrides global default when non-empty)
   botPromptCustom: text("bot_prompt_custom"),
@@ -274,7 +274,6 @@ export const colmados = sqliteTable("colmados", {
 
 // Shared TypeScript type for the tecnologias_habilitadas JSON field
 export type TecnologiasHabilitadas = {
-  api_evo?: boolean;
   meta?: boolean;
   link_pedido?: boolean;
 };

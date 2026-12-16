@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "wouter";
-import { MessageCircle, Loader2, CheckCircle2, AlertCircle, Smartphone, Wifi, WifiOff, Lock } from "lucide-react";
+import { Loader2, CheckCircle2, AlertCircle, Smartphone, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -64,7 +64,7 @@ export default function WhatsAppConfigPage() {
     );
   }
 
-  const isConfigured = colmado?.evolutionApiUrl && colmado?.evolutionApiKey && colmado?.evolutionInstanceName;
+  const isConfigured = !!colmado?.whatsappConfigured;
 
   return (
     <NegocioLayout title="WhatsApp" activeNav="whatsapp-config">
@@ -109,34 +109,17 @@ export default function WhatsAppConfigPage() {
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-2">
-              <Label>URL del Servidor</Label>
-              <div className="p-3 bg-gray-100 rounded-lg border text-sm text-gray-700" data-testid="text-evolution-url">
-                {colmado?.evolutionApiUrl || "No configurado"}
+              <Label>Conexion</Label>
+              <div className="p-3 bg-gray-100 rounded-lg border text-sm text-gray-700" data-testid="text-whatsapp-conexion">
+                {isConfigured ? "WhatsApp Business (Meta)" : "No configurado"}
               </div>
             </div>
-
             <div className="space-y-2">
-              <Label>API Key</Label>
-              <div className="p-3 bg-gray-100 rounded-lg border text-sm text-gray-700" data-testid="text-evolution-key">
-                {colmado?.evolutionApiKey ? "••••••••••••••••" : "No configurado"}
+              <Label>Numero de WhatsApp del negocio</Label>
+              <div className="p-3 bg-gray-100 rounded-lg border text-sm text-gray-700" data-testid="text-whatsapp-numero">
+                {colmado?.whatsappNumero || "No configurado"}
               </div>
             </div>
-
-            <div className="space-y-2">
-              <Label>Nombre de Instancia</Label>
-              <div className="p-3 bg-gray-100 rounded-lg border text-sm text-gray-700" data-testid="text-evolution-instance">
-                {colmado?.evolutionInstanceName || "No configurado"}
-              </div>
-            </div>
-
-            {isConfigured && (
-              <div className="space-y-2">
-                <Label>Webhook URL</Label>
-                <div className="p-3 bg-gray-100 rounded-lg border text-sm text-gray-700 break-all" data-testid="text-webhook-url">
-                  {window.location.origin}/api/webhook/evolution/{colmado?.evolutionInstanceName}
-                </div>
-              </div>
-            )}
           </CardContent>
         </Card>
 

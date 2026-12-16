@@ -64,7 +64,6 @@ import NegocioLayout from "@/components/negocio/NegocioLayout";
 import MiPlan from "@/components/negocio/MiPlan";
 
 type TecnologiasHabilitadas = {
-  api_evo?: boolean;
   meta?: boolean;
   link_pedido?: boolean;
 };
@@ -529,16 +528,8 @@ export default function SettingsPage() {
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {[
-                    {
-                      key: "api_evo" as const,
-                      label: "API Evo",
-                      desc: "Bot WhatsApp vía Evolution API",
-                      icon: <MessageCircle className="w-5 h-5 text-green-600" />,
-                      activeColor: "border-green-200 bg-green-50",
-                      inactiveColor: "border-gray-200 bg-gray-50",
-                    },
                     {
                       key: "meta" as const,
                       label: "Meta",

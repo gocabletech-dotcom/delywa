@@ -6,8 +6,8 @@ import { ArrowLeft } from "lucide-react";
 // Si cambias el texto, cambia también VERSION_LEGAL (aquí y en worker/data/legal.ts):
 // cada negocio que se registra deja constancia de la versión que aceptó.
 
-export const VERSION_LEGAL = "2026-12-14";
-const FECHA = "14 de diciembre de 2026";
+export const VERSION_LEGAL = "2026-12-15";
+const FECHA = "15 de diciembre de 2026";
 const OPERADOR = "WRMA Developer";
 const CONTACTO = "soporte@delywa.com";
 const SITIO = "delywa.com";
@@ -19,7 +19,6 @@ const SUBENCARGADOS = [
   "Cloudflare, Inc. — alojamiento de la aplicación, base de datos, archivos (fotos y comprobantes), protección contra ataques, verificación Turnstile y su inteligencia artificial (Workers AI) para pasar notas de voz a texto y entender mensajes que el bot del chat no entiende.",
   "OpenAI, L.L.C. — inteligencia artificial del bot de WhatsApp, cuando la plataforma la tiene activada.",
   "Meta Platforms, Inc. (WhatsApp Business Platform) — envío y recepción de mensajes de WhatsApp, cuando el negocio conecta su número oficial.",
-  "Proveedor de Evolution API que el propio negocio elija — solo si el negocio conecta WhatsApp por esa vía.",
   "OpenStreetMap / Nominatim y, si se activa, un proveedor de rutas — convertir direcciones en ubicaciones y calcular distancias.",
   "Stripe, Inc. — cobro de los planes de Delywa con tarjeta. Stripe recibe la tarjeta, el correo y el nombre de quien paga; Delywa no ve ni guarda el número de la tarjeta.",
   "Resend, Inc. — envío de los correos de la plataforma (códigos, avisos de cuenta y de cobro).",
@@ -153,7 +152,7 @@ const DOCUMENTOS: Documento[] = [
         `Escríbele al negocio que no quieres más mensajes, o escríbenos a ${CONTACTO} indicando tu número y el negocio, y lo atenderemos. También puedes bloquear el número desde WhatsApp. Si pides que borremos tus datos, sigue las instrucciones de la página de eliminación de datos (/data-deletion).`,
       ] },
       { titulo: "4. Costos y proveedores", parrafos: [
-        "Delywa no te cobra por estos mensajes; tu compañía puede cobrar por datos. Los mensajes pasan por WhatsApp (Meta) o, si el negocio lo eligió, por un proveedor de Evolution API. Esta segunda vía no es un canal oficial de WhatsApp: el negocio asume ese riesgo, y mantenemos igual las medidas de privacidad de esta política.",
+        "Delywa no te cobra por estos mensajes; tu compañía puede cobrar por datos. Los mensajes pasan por WhatsApp Business Platform (Meta).",
       ] },
       { titulo: "5. Datos y privacidad", parrafos: [
         "No vendemos tu número ni lo compartimos para publicidad. Más detalles en la Política de privacidad.",

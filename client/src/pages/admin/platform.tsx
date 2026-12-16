@@ -35,7 +35,6 @@ import { useState } from "react";
 import { useToast } from "@/hooks/use-toast";
 
 interface TecnologiasHabilitadas {
-  api_evo?: boolean;
   meta?: boolean;
   link_pedido?: boolean;
 }
@@ -51,9 +50,6 @@ interface Negocio {
   ownerUserId: string | null;
   whatsappPhoneNumberId: string | null;
   whatsappAccessToken: string | null;
-  evolutionApiUrl: string | null;
-  evolutionApiKey: string | null;
-  evolutionInstanceName: string | null;
   whatsappProvider: string | null;
   fechaSuscripcion: string;
   tipoNegocio: string;
@@ -245,7 +241,6 @@ export default function PlatformAdminPage() {
   const [expandedNegocio, setExpandedNegocio] = useState<number | null>(null);
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [showEditDialog, setShowEditDialog] = useState(false);
-  const [showWhatsAppDialog, setShowWhatsAppDialog] = useState(false);
   const [showCreateUserDialog, setShowCreateUserDialog] = useState(false);
   const [showEditUserDialog, setShowEditUserDialog] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<number | null>(null);
@@ -306,9 +301,6 @@ export default function PlatformAdminPage() {
   const [selectedNegocio, setSelectedNegocio] = useState<Negocio | null>(null);
   const [phoneNumberId, setPhoneNumberId] = useState("");
   const [accessToken, setAccessToken] = useState("");
-  const [evolutionApiUrl, setEvolutionApiUrl] = useState("");
-  const [evolutionApiKey, setEvolutionApiKey] = useState("");
-  const [evolutionInstanceName, setEvolutionInstanceName] = useState("");
   
   const [newNegocio, setNewNegocio] = useState({
     nombre: "",
@@ -402,30 +394,6 @@ export default function PlatformAdminPage() {
       setIsUploadingLogo(false);
     }
   };
-
-  const saveWhatsAppConfig = useMutation({
-    mutationFn: async ({ colmadoId, evolutionApiUrl, evolutionApiKey, evolutionInstanceName }: { colmadoId: number; evolutionApiUrl: string; evolutionApiKey: string; evolutionInstanceName: string }) => {
-      const res = await fetch(`/api/colmados/${colmadoId}/evolution-config`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ evolutionApiUrl, evolutionApiKey, evolutionInstanceName }),
-      });
-      if (!res.ok) throw new Error("Error al guardar");
-      return res.json();
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["admin-colmados"] });
-      setShowWhatsAppDialog(false);
-      setSelectedNegocio(null);
-      setEvolutionApiUrl("");
-      setEvolutionApiKey("");
-      setEvolutionInstanceName("");
-      toast({ title: "Configuracion Evolution API guardada" });
-    },
-    onError: (error: Error) => {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
-    },
-  });
 
   const createNegocioMutation = useMutation({
     mutationFn: async (data: typeof newNegocio) => {
@@ -1402,14 +1370,6 @@ export default function PlatformAdminPage() {
     setShowEditDialog(true);
   };
 
-  const openWhatsAppDialog = (negocio: Negocio) => {
-    setSelectedNegocio(negocio);
-    setEvolutionApiUrl(negocio.evolutionApiUrl || "");
-    setEvolutionApiKey(negocio.evolutionApiKey || "");
-    setEvolutionInstanceName(negocio.evolutionInstanceName || "");
-    setShowWhatsAppDialog(true);
-  };
-
   const openCreateUserDialog = (negocio: Negocio) => {
     setNewUser({ email: "", password: "", firstName: "", colmadoId: negocio.id });
     setShowCreateUserDialog(true);
@@ -1949,12 +1909,6 @@ export default function PlatformAdminPage() {
                             {plan.nombre}
                           </Badge>
                         )}
-                        {negocio.evolutionInstanceName && (
-                          <Badge variant="outline" className="bg-green-50 text-green-600 hidden sm:flex">
-                            <MessageSquare className="w-3 h-3 mr-1" />
-                            Evolution
-                          </Badge>
-                        )}
                       </div>
                     </div>
                   </CollapsibleTrigger>
@@ -2043,9 +1997,8 @@ export default function PlatformAdminPage() {
                           <Settings className="w-4 h-4 text-slate-400" />
                           Tecnologías habilitadas
                         </p>
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           {[
-                            { key: "api_evo" as const, label: "API Evo", desc: "WhatsApp vía Evolution API", color: "text-green-700" },
                             { key: "meta" as const, label: "Meta", desc: "WhatsApp vía Meta Cloud API", color: "text-blue-700" },
                             { key: "link_pedido" as const, label: "Link Pedido", desc: "Página pública de pedidos", color: "text-purple-700" },
                           ].map(({ key, label, desc, color }) => {
@@ -2085,16 +2038,6 @@ export default function PlatformAdminPage() {
                         >
                           <Edit className="w-4 h-4 mr-1" />
                           Editar
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => openWhatsAppDialog(negocio)}
-                          className="text-green-600"
-                          data-testid={`button-whatsapp-${negocio.id}`}
-                        >
-                          <MessageSquare className="w-4 h-4 mr-1" />
-                          Config WA
                         </Button>
                         <Button
                           variant="outline"
@@ -4277,76 +4220,6 @@ export default function PlatformAdminPage() {
               </div>
             </form>
           )}
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={showWhatsAppDialog} onOpenChange={(open) => { if (!open) { setShowWhatsAppDialog(false); setSelectedNegocio(null); } }}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <MessageSquare className="w-5 h-5 text-emerald-600" />
-              Evolution API - {selectedNegocio?.nombre}
-            </DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4 py-4">
-            <div className="space-y-2">
-              <Label htmlFor="evolutionApiUrl">URL del Servidor Evolution API</Label>
-              <Input
-                id="evolutionApiUrl"
-                value={evolutionApiUrl}
-                onChange={(e) => setEvolutionApiUrl(e.target.value)}
-                placeholder="https://tu-evolution-api.com"
-                data-testid="input-evolution-api-url"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="evolutionApiKey">API Key</Label>
-              <Input
-                id="evolutionApiKey"
-                type="password"
-                value={evolutionApiKey}
-                onChange={(e) => setEvolutionApiKey(e.target.value)}
-                placeholder="Clave API de Evolution"
-                data-testid="input-evolution-api-key"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="evolutionInstanceName">Nombre de Instancia</Label>
-              <Input
-                id="evolutionInstanceName"
-                value={evolutionInstanceName}
-                onChange={(e) => setEvolutionInstanceName(e.target.value)}
-                placeholder="mi-negocio"
-                data-testid="input-evolution-instance-name"
-              />
-              <p className="text-xs text-slate-500">
-                Nombre unico de la instancia en Evolution API para este negocio
-              </p>
-            </div>
-            <div className="flex justify-end gap-2 pt-4">
-              <Button
-                variant="outline"
-                onClick={() => { setShowWhatsAppDialog(false); setSelectedNegocio(null); }}
-                data-testid="button-cancel-whatsapp"
-              >
-                Cancelar
-              </Button>
-              <Button
-                onClick={() => selectedNegocio && saveWhatsAppConfig.mutate({
-                  colmadoId: selectedNegocio.id,
-                  evolutionApiUrl,
-                  evolutionApiKey,
-                  evolutionInstanceName,
-                })}
-                disabled={saveWhatsAppConfig.isPending || !evolutionApiUrl || !evolutionApiKey || !evolutionInstanceName}
-                className="bg-emerald-600 hover:bg-emerald-700"
-                data-testid="button-save-whatsapp"
-              >
-                {saveWhatsAppConfig.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-                Guardar
-              </Button>
-            </div>
-          </div>
         </DialogContent>
       </Dialog>
 

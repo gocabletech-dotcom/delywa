@@ -7,7 +7,7 @@ import {
   addChatWebMensaje, addMensaje, buscarChatWebDelPedido, cerrarSesionConversacion, getConversacionByCliente,
   getChatWebSessionByPedidoId, getUltimoMensajeCliente, updateChatWebSession,
 } from "../storage/conversaciones";
-import { canalDelNegocio, enviarTextoEvolution, enviarTextoMeta } from "./whatsapp";
+import { canalDelNegocio, enviarTextoMeta } from "./whatsapp";
 
 const HORAS_24_MS = 24 * 3_600_000;
 
@@ -20,8 +20,7 @@ async function dentroDeVentana24h(db: Db, colmadoId: number, to: string): Promis
 }
 
 /**
- * Envía un texto por el canal de WhatsApp del negocio (Evolution API o Meta
- * Cloud API). Devuelve false si no hay canal, si Meta no lo permite por la
+ * Envía un texto por el canal de WhatsApp del negocio (Meta Cloud API). Devuelve false si no hay canal, si Meta no lo permite por la
  * ventana de 24 horas o si el envío falla; quien llama ofrece entonces el
  * enlace wa.me para enviarlo a mano.
  */
@@ -32,7 +31,6 @@ export async function enviarWhatsApp(
   if (colmado.estado && colmado.estado !== "activo") return false;
   const canal = canalDelNegocio(env, colmado);
   if (!canal || !to) return false;
-  if (canal.tipo === "evolution") return enviarTextoEvolution(canal.evolution, to, texto);
   if (!opciones.omitirVentana && !(await dentroDeVentana24h(getDb(env.DB), colmado.id, to))) return false;
   return enviarTextoMeta(canal.meta, to, texto);
 }

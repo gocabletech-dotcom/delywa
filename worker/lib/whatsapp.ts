@@ -1,7 +1,7 @@
 import type { Colmado } from "@shared/schema";
 import type { Env } from "../env";
 
-// Clientes HTTP de WhatsApp: Meta Cloud API y Evolution API.
+// Clientes HTTP de WhatsApp: Meta Cloud API.
 // Nunca se registra el cuerpo de las respuestas (pueden traer teléfonos y texto de clientes): solo el código HTTP.
 
 /** Las pruebas reemplazan esta función para no llamar a servicios reales. */
@@ -72,65 +72,15 @@ export const enviarPlantillaMeta = (c: CredencialesMeta, to: string, nombre: str
     template: { name: nombre, language: { code: idioma }, components: [{ type: "body", parameters: parametros.map((text) => ({ type: "text", text })) }] },
   }, "plantilla por Meta");
 
-// ---------- Evolution API ----------
-
-export type CredencialesEvolution = { url: string; apiKey: string; instancia: string };
-
-/**
- * La dirección de Evolution la escribe el negocio: debe ser https y pública.
- * Sin esto, el servidor podría ser usado para llamar a direcciones internas.
- */
-export function urlEvolutionValida(valor: unknown): string | null {
-  if (typeof valor !== "string") return null;
-  let url: URL;
-  try { url = new URL(valor.trim()); } catch { return null; }
-  if (url.protocol !== "https:" || url.username || url.password) return null;
-  const host = url.hostname.toLowerCase();
-  const interno = host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")
-    || /^\d+(\.\d+){3}$/.test(host) || host.includes(":") || !host.includes(".");
-  if (interno) return null;
-  return (url.origin + url.pathname).replace(/\/+$/, "");
-}
-
-export const instanciaValida = (valor: unknown): valor is string => typeof valor === "string" && /^[A-Za-z0-9_.-]{1,80}$/.test(valor);
-
-export function credencialesEvolution(colmado: Colmado): CredencialesEvolution | null {
-  const url = urlEvolutionValida(colmado.evolutionApiUrl);
-  if (!url || !colmado.evolutionApiKey || !instanciaValida(colmado.evolutionInstanceName)) return null;
-  return { url, apiKey: colmado.evolutionApiKey, instancia: colmado.evolutionInstanceName };
-}
-
-export async function evolution(c: CredencialesEvolution, metodo: string, ruta: string, cuerpo?: unknown): Promise<{ ok: boolean; status: number; data: any }> {
-  const res = await pedir(`${c.url}/${ruta}/${encodeURIComponent(c.instancia)}`, {
-    method: metodo,
-    headers: { apikey: c.apiKey, ...(cuerpo !== undefined ? { "Content-Type": "application/json" } : {}) },
-    body: cuerpo !== undefined ? JSON.stringify(cuerpo) : undefined,
-  }, `Evolution ${ruta}`);
-  if (!res) return { ok: false, status: 0, data: null };
-  return { ok: res.ok, status: res.status, data: await res.json().catch(() => null) };
-}
-
-export const enviarTextoEvolution = async (c: CredencialesEvolution, to: string, texto: string) =>
-  (await evolution(c, "POST", "message/sendText", { number: soloDigitos(to), text: texto })).ok;
-
-/** Firma que va en la URL del webhook de Evolution, para aceptar solo avisos de la instancia del negocio. */
-export async function firmaWebhookEvolution(c: Pick<CredencialesEvolution, "apiKey" | "instancia">): Promise<string> {
-  const clave = await crypto.subtle.importKey("raw", new TextEncoder().encode(c.apiKey), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const firma = await crypto.subtle.sign("HMAC", clave, new TextEncoder().encode(`delywa-webhook:${c.instancia}`));
-  return [...new Uint8Array(firma)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 40);
-}
-
 // ---------- Canal del negocio ----------
 
-export type Canal = { tipo: "evolution"; evolution: CredencialesEvolution } | { tipo: "meta"; meta: CredencialesMeta };
+export type Canal = { tipo: "meta"; meta: CredencialesMeta };
 
 /**
  * Canal de WhatsApp listo para enviar. Como en el original, la plataforma debe
- * haber habilitado la tecnología para el negocio (api_evo o meta en true).
+ * haber habilitado la tecnología para el negocio (meta en true).
  */
 export function canalDelNegocio(env: Env, colmado: Colmado): Canal | null {
-  const evo = colmado.whatsappProvider === "evolution" ? credencialesEvolution(colmado) : null;
-  if (evo) return tecnologias(colmado).api_evo === true ? { tipo: "evolution", evolution: evo } : null;
   if (tecnologias(colmado).meta !== true) return null;
   const meta = credencialesMeta(env, colmado);
   return meta ? { tipo: "meta", meta } : null;

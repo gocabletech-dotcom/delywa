@@ -6,12 +6,12 @@ import { eq } from "drizzle-orm";
 import { colmados, deliveries, pedidos, whatsappConversaciones, whatsappMensajes } from "@shared/schema";
 import { createTestApp } from "./helpers";
 import { ia } from "../chat/adaptador";
-import { firmaWebhookEvolution, http } from "../lib/whatsapp";
-import { pausas, type AvisoWebhook } from "../routes/webhooks";
+import { http } from "../lib/whatsapp";
+import { pausas, procesarAviso, type AvisoWebhook } from "../routes/webhooks";
 import worker from "../index";
 
 let t: Awaited<ReturnType<typeof createTestApp>>;
-let meta: any, evo: any;
+let meta: any;
 let salientes: Array<{ url: string; body: any }> = [];
 let llamadasIA = 0;
 const fetchOriginal = http.fetch;
@@ -42,9 +42,6 @@ beforeAll(async () => {
   const horario = { horaApertura: "00:00", horaCierre: "23:59", planId: 1, costoDelivery: "50" };
   [meta] = await t.db.insert(colmados).values({ ...horario, nombre: "Colmado Meta", slug: "colmado-meta", whatsappNumero: "18093330001", direccion: "A",
     whatsappPhoneNumberId: "PN-PRUEBA", whatsappAccessToken: "token-negocio", tecnologiasHabilitadas: { meta: true } }).returning();
-  [evo] = await t.db.insert(colmados).values({ ...horario, nombre: "Colmado Evo", slug: "colmado-evo", whatsappNumero: "18093330002", direccion: "B",
-    whatsappProvider: "evolution", evolutionApiUrl: "https://evo.ejemplo.test", evolutionApiKey: "llave-evo", evolutionInstanceName: "tienda_evo",
-    tecnologiasHabilitadas: { api_evo: true } }).returning();
   ia.crear = () => ({ chat: { completions: { create: async (args: any) => {
     llamadasIA++;
     const ultimo = String(args.messages.at(-1).content).toLowerCase();
@@ -141,26 +138,18 @@ describe("cola de avisos", () => {
   });
 });
 
-describe("webhook de Evolution", () => {
-  const aviso = (texto: string, id: string, fromMe = false) => JSON.stringify({ event: "messages.upsert", data: { key: { remoteJid: "18095558888@s.whatsapp.net", fromMe, id }, message: { conversation: texto } } });
-  const recibir = async (cuerpo: string, firma?: string, instancia = "tienda_evo") =>
-    t.client().raw("POST", `/api/webhook/evolution/${instancia}?firma=${firma ?? (await firmaWebhookEvolution({ apiKey: "llave-evo", instancia: "tienda_evo" }))}`, cuerpo, { "Content-Type": "application/json" });
+describe("Evolution ya no se usa", () => {
+  const aviso = JSON.stringify({ event: "messages.upsert", data: { key: { remoteJid: "18095558888@s.whatsapp.net", fromMe: false, id: "X1" }, message: { conversation: "hola" } } });
 
-  it("solo acepta avisos con la firma de la instancia del negocio", async () => {
-    expect((await recibir(aviso("hola", "A1"), "firma-falsa")).status).toBe(403);
-    expect((await recibir(aviso("hola", "A1"), undefined, "instancia_inexistente")).status).toBe(404);
+  it("la dirección del webhook de Evolution ya no existe y no llama al bot", async () => {
+    const r = await t.client().raw("POST", "/api/webhook/evolution/tienda_evo?firma=cualquiera", aviso, { "Content-Type": "application/json" });
+    expect(r.status).toBeGreaterThanOrEqual(400);
     expect(llamadasIA).toBe(0);
   });
 
-  it("atiende el mensaje una vez y responde por Evolution", async () => {
-    expect((await recibir(aviso("hola", "B1"))).status).toBe(200);
-    expect(llamadasIA).toBe(1);
-    expect(salientes[0].url).toBe("https://evo.ejemplo.test/message/sendText/tienda_evo");
-    expect(salientes[0].body.number).toBe("18095558888");
-    // Aviso repetido y mensajes propios: no hacen nada.
-    await recibir(aviso("hola", "B1"));
-    await recibir(aviso("mensaje del negocio", "B2", true));
-    expect(llamadasIA).toBe(1);
-    expect(await t.db.select().from(whatsappConversaciones).where(eq(whatsappConversaciones.colmadoId, evo.id))).toHaveLength(1);
+  it("un aviso de Evolution que quedó en la cola se descarta sin atenderlo", async () => {
+    await procesarAviso(t.env, { tipo: "evolution", instancia: "tienda_evo", body: JSON.parse(aviso) } as any, [0, 0]);
+    expect(llamadasIA).toBe(0);
+    expect(salientes).toHaveLength(0);
   });
 });
