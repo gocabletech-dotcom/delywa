@@ -24,6 +24,7 @@ import { JergaAprendidaPanel } from "@/components/admin/JergaAprendidaPanel";
 import { JergaSimple } from "@/components/admin/JergaSimple";
 import { BotChatPanel } from "@/components/admin/BotChatPanel";
 import { PuestaEnMarchaSection } from "@/components/admin/PuestaEnMarchaSection";
+import { MenuPlataforma, type GrupoMenu } from "@/components/admin/MenuPlataforma";
 import { ImpuestosSection } from "@/components/admin/ImpuestosSection";
 import { InicioSection } from "@/components/admin/InicioSection";
 import { SaludSection } from "@/components/admin/SaludSection";
@@ -3410,41 +3411,41 @@ export default function PlatformAdminPage() {
     </div>
   );
 
-  const sidebarItems = [
-    { id: "inicio" as SectionType, label: "Inicio", icon: Home },
-    { id: "puesta-en-marcha" as SectionType, label: "Puesta en marcha", icon: ListChecks },
-    { id: "tipos-negocio" as SectionType, label: "Tipos de Negocio", icon: Tag },
-    { id: "plantillas-menu" as SectionType, label: "Plantillas Menú", icon: BookOpen },
-    { id: "jerga" as SectionType, label: "Jerga", icon: MessageSquare },
-    { id: "system-prompt" as SectionType, label: "System Prompt", icon: Brain },
-    { id: "datos-conocimiento" as SectionType, label: "Datos Conocimiento", icon: FileText },
-    { id: "delivery-prompt" as SectionType, label: "Prompt Delivery", icon: Truck },
-    { id: "zip-alert-template" as SectionType, label: "Alerta ZIP Meta", icon: Settings },
-    { id: "productos-restringidos" as SectionType, label: "Productos Restringidos", icon: Ban },
-    { id: "paises" as SectionType, label: "Países", icon: Globe },
-    { id: "planes" as SectionType, label: "Planes", icon: Crown },
-    { id: "salud" as SectionType, label: "Salud", icon: Activity },
-    { id: "ingresos" as SectionType, label: "Ingresos", icon: DollarSign },
-    { id: "solicitudes" as SectionType, label: "Solicitudes", icon: Check },
-    { id: "privacidad" as SectionType, label: "Privacidad", icon: ShieldCheck },
-    { id: "asistente-pagina" as SectionType, label: "Asistente de la página", icon: MessageSquare },
-    { id: "negocios" as SectionType, label: "Negocios", icon: Store },
-    { id: "impuestos" as SectionType, label: "Impuestos", icon: Percent },
-    { id: "facturacion" as SectionType, label: "Factura electrónica", icon: Receipt },
-    { id: "integraciones" as SectionType, label: "Integraciones", icon: KeyRound },
-    { id: "seguridad" as SectionType, label: "Seguridad", icon: ShieldCheck },
+  // Menú lateral (mismo diseño que FoodPOS): grupos con todas las secciones, cada una con su icono.
+  const gruposMenu: GrupoMenu[] = [
+    { id: "inicio-g", titulo: null, items: [
+      { id: "inicio", etiqueta: "Inicio", icono: "inicio" },
+      { id: "puesta-en-marcha", etiqueta: "Puesta en marcha", icono: "puesta" },
+    ] },
+    { id: "negocios-g", titulo: "Negocios", items: [
+      { id: "negocios", etiqueta: "Negocios", icono: "negocios" },
+      { id: "solicitudes", etiqueta: "Solicitudes", icono: "solicitudes" },
+      { id: "tipos-negocio", etiqueta: "Tipos de negocio", icono: "tipos" },
+      { id: "plantillas-menu", etiqueta: "Plantillas de menú", icono: "plantillas" },
+    ] },
+    { id: "dinero", titulo: "Dinero", items: [
+      { id: "planes", etiqueta: "Planes", icono: "planes" },
+      { id: "ingresos", etiqueta: "Ingresos", icono: "ingresos" },
+      { id: "impuestos", etiqueta: "Impuestos", icono: "impuestos" },
+      { id: "facturacion", etiqueta: "Factura electrónica", icono: "factura" },
+    ] },
+    { id: "bot", titulo: "Bot e IA", items: [
+      { id: "jerga", etiqueta: "Jerga", icono: "jerga" },
+      { id: "system-prompt", etiqueta: "System Prompt", icono: "prompt" },
+      { id: "datos-conocimiento", etiqueta: "Datos de conocimiento", icono: "datos" },
+      { id: "delivery-prompt", etiqueta: "Prompt de delivery", icono: "delivery" },
+      { id: "zip-alert-template", etiqueta: "Alerta ZIP Meta", icono: "zip" },
+      { id: "productos-restringidos", etiqueta: "Productos restringidos", icono: "restringidos" },
+      { id: "asistente-pagina", etiqueta: "Asistente de la página", icono: "asistente" },
+    ] },
+    { id: "sistema", titulo: "Sistema", items: [
+      { id: "salud", etiqueta: "Salud", icono: "salud" },
+      { id: "integraciones", etiqueta: "Integraciones", icono: "integraciones" },
+      { id: "seguridad", etiqueta: "Seguridad", icono: "seguridad" },
+      { id: "privacidad", etiqueta: "Privacidad", icono: "privacidad" },
+      { id: "paises", etiqueta: "Países", icono: "paises" },
+    ] },
   ];
-
-  // Grupos del menú (solo organización; no se quita ninguna sección)
-  const gruposMenu: { id: string; label: string; icon: typeof Store; secciones: SectionType[] }[] = [
-    { id: "inicio-g", label: "Inicio", icon: Home, secciones: ["inicio", "puesta-en-marcha"] },
-    { id: "negocios-g", label: "Negocios", icon: Store, secciones: ["negocios", "solicitudes", "tipos-negocio", "plantillas-menu"] },
-    { id: "dinero", label: "Dinero", icon: DollarSign, secciones: ["planes", "ingresos", "impuestos", "facturacion"] },
-    { id: "bot", label: "Bot e IA", icon: Brain, secciones: ["jerga", "system-prompt", "datos-conocimiento", "delivery-prompt", "zip-alert-template", "productos-restringidos", "asistente-pagina"] },
-    { id: "sistema", label: "Sistema", icon: Activity, secciones: ["salud", "integraciones", "seguridad", "privacidad", "paises"] },
-  ];
-  const itemPorId = (id: SectionType) => sidebarItems.find((i) => i.id === id)!;
-  const grupoActivo = gruposMenu.find((g) => g.secciones.includes(activeSection)) ?? gruposMenu[0];
 
   if (dosPasos?.obligatorio && !dosPasos.activo) {
     return (
@@ -3458,103 +3459,15 @@ export default function PlatformAdminPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100" data-testid="platform-admin-page">
-      <header className="bg-gradient-to-r from-emerald-600 to-emerald-700 text-white shadow-xl sticky top-0 z-50">
-        <div className="max-w-7xl mx-auto px-4 py-3 md:py-5 flex items-center justify-between">
-          <div className="flex items-center gap-2 md:gap-4">
-            <div className="p-1.5 md:p-2 bg-white/10 rounded-xl">
-              <Building2 className="w-6 h-6 md:w-8 md:h-8" />
-            </div>
-            <div>
-              <h1 className="text-lg md:text-2xl font-bold tracking-tight">Panel Admin</h1>
-              <p className="text-xs md:text-sm text-emerald-100 hidden sm:block">Gestión de Plataforma</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2 md:gap-4">
-            <span className="text-xs md:text-sm bg-white/10 px-2 md:px-3 py-1 md:py-1.5 rounded-full hidden sm:inline" data-testid="text-admin-username">
-              {user?.firstName || user?.email || "Admin"}
-            </span>
-            <CambiarClave className="inline-flex items-center justify-center w-9 h-9 rounded-md text-white hover:bg-white/20">
-              <KeyRound className="w-4 h-4" aria-hidden="true" /><span className="sr-only">Mi contraseña</span>
-            </CambiarClave>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => { fetch("/api/auth/logout", { method: "POST", credentials: "include" }).finally(() => { window.location.href = "/"; }); }}
-              className="text-white hover:bg-white/20"
-              data-testid="button-logout"
-            >
-              <LogOut className="w-4 h-4" />
-            </Button>
-          </div>
-        </div>
-      </header>
-
+    <MenuPlataforma
+      grupos={gruposMenu}
+      activo={activeSection}
+      onElegir={(id) => setActiveSection(id as SectionType)}
+      nombreUsuario={user?.firstName || user?.email || "Administrador"}
+      onSalir={() => { fetch("/api/auth/logout", { method: "POST", credentials: "include" }).finally(() => { window.location.href = "/"; }); }}
+    >
       <div className="flex">
-        <aside className="w-64 min-h-[calc(100vh-64px)] bg-white border-r shadow-sm hidden md:block">
-          <nav className="p-4 space-y-5" data-testid="sidebar-nav">
-            {gruposMenu.map((g) => (
-              <div key={g.id} className="space-y-1">
-                <p className="px-4 text-xs font-semibold uppercase tracking-wide text-slate-400">{g.label}</p>
-                {g.secciones.map((sid) => {
-                  const item = itemPorId(sid);
-                  return (
-                    <button
-                      key={item.id}
-                      onClick={() => setActiveSection(item.id)}
-                      className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-lg text-left transition-colors ${
-                        activeSection === item.id
-                          ? "bg-emerald-50 text-emerald-700 font-medium"
-                          : "text-slate-600 hover:bg-slate-50"
-                      }`}
-                      data-testid={`sidebar-${item.id}`}
-                    >
-                      <item.icon className={`w-5 h-5 ${activeSection === item.id ? "text-emerald-600" : "text-slate-400"}`} />
-                      {item.label}
-                    </button>
-                  );
-                })}
-              </div>
-            ))}
-          </nav>
-        </aside>
-
-        <div className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t shadow-lg z-40">
-          <div className="flex gap-2 overflow-x-auto px-2 pt-2" data-testid="mobile-nav-secciones">
-            {grupoActivo.secciones.map((sid) => {
-              const item = itemPorId(sid);
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => setActiveSection(item.id)}
-                  className={`shrink-0 px-3 py-1.5 rounded-full text-xs whitespace-nowrap transition-colors ${
-                    activeSection === item.id ? "bg-emerald-50 text-emerald-700 font-medium" : "bg-slate-100 text-slate-600"
-                  }`}
-                  data-testid={`mobile-nav-${item.id}`}
-                >
-                  {item.label}
-                </button>
-              );
-            })}
-          </div>
-          <nav className="flex justify-around p-2">
-            {gruposMenu.map((g) => (
-              <button
-                key={g.id}
-                onClick={() => setActiveSection(g.secciones[0])}
-                className={`flex flex-col items-center gap-1 px-3 py-1 rounded-lg transition-colors ${
-                  grupoActivo.id === g.id ? "text-emerald-600" : "text-slate-400"
-                }`}
-                data-testid={`mobile-grupo-${g.id}`}
-              >
-                <g.icon className="w-5 h-5" />
-                <span className="text-xs">{g.label}</span>
-              </button>
-            ))}
-          </nav>
-        </div>
-
-        <main className="flex-1 p-4 md:p-8 pb-32 md:pb-8">
+        <main className="flex-1 min-w-0 p-4 md:p-8">
           {isLoading ? (
             <div className="flex justify-center py-12">
               <Loader2 className="w-8 h-8 animate-spin text-emerald-600" />
@@ -4828,6 +4741,6 @@ export default function PlatformAdminPage() {
           </div>
         </DialogContent>
       </Dialog>
-    </div>
+    </MenuPlataforma>
   );
 }
