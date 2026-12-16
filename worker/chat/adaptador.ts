@@ -1,6 +1,6 @@
 import { aplicarCargosAlPedido } from "../lib/cargos";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { avisarPedidoNuevo } from "../lib/push";
+import { avisarAlNegocio, avisarPedidoNuevo } from "../lib/push";
 import { conocimientoRelevante } from "../lib/conocimiento";
 import { llaveOpenAI } from "../lib/integraciones";
 import { avisarNegocio } from "../lib/tiempo-real";
@@ -218,6 +218,16 @@ export const storage = {
   getColmado: async (id: number) => recordarNegocio(await getColmado(ctx().db, Number(id))),
   getPais: (id: number) => getPais(ctx().db, id),
   getMenuProductos: (colmadoId: number) => getMenuProductos(ctx().db, colmadoId),
+  /** DELYWA fase 1: el bot no pudo contestar (sin IA): aviso al teléfono del colmadero y el panel se refresca. */
+  avisarMensajeSinBot: async (colmado: any, telefono: string, texto: string) => {
+    const { env, db } = ctx();
+    await avisarNegocio(env, colmado.id, ["conversaciones"]);
+    await avisarAlNegocio(env, db, colmado, {
+      titulo: "💬 Cliente esperando respuesta",
+      texto: `${telefono}: ${String(texto).slice(0, 90)}`,
+      url: "/negocio/conversaciones", etiqueta: `sin-bot-${colmado.id}-${soloDigitos(telefono)}`,
+    }).catch(() => 0);
+  },
   /** DELYWA: el menú que ve el bot de WhatsApp, sin lo que Meta no deja vender por ahí. */
   getMenuProductosWhatsApp: async (colmadoId: number) => (await getMenuProductos(ctx().db, colmadoId)).filter((p) => !p.noWhatsapp),
   getMetodosPago: (colmadoId: number) => getMetodosPago(ctx().db, colmadoId),

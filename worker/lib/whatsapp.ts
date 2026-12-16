@@ -1,3 +1,4 @@
+import { ocultarCuentas } from "./politica-meta";
 import type { Colmado } from "@shared/schema";
 import type { Env } from "../env";
 
@@ -62,8 +63,9 @@ async function enviarMeta(c: CredencialesMeta, cuerpo: Record<string, unknown>, 
   return !!res?.ok;
 }
 
+// DELYWA: todo texto que sale por WhatsApp pasa por la barrera de números de cuenta (política de Meta).
 export const enviarTextoMeta = (c: CredencialesMeta, to: string, texto: string) =>
-  enviarMeta(c, { to: soloDigitos(to), type: "text", text: { body: texto } }, "texto por Meta");
+  enviarMeta(c, { to: soloDigitos(to), type: "text", text: { body: ocultarCuentas(texto) } }, "texto por Meta");
 
 /** Plantilla aprobada de Meta: es lo único que se puede enviar fuera de la ventana de 24 horas. */
 export const enviarPlantillaMeta = (c: CredencialesMeta, to: string, nombre: string, idioma: string, parametros: string[]) =>

@@ -85,17 +85,9 @@ conversacionRoutes.delete("/api/conversaciones/:id", requireAuth, async (c) => {
 
 // ---------- Enviar mensaje ----------
 
-const PATRONES_CUENTA = [
-  /cuenta[:\s]*[\d\-]{8,}/i, /cta[:\s]*[\d\-]{8,}/i, /n[uú]mero de cuenta[:\s]*[\d\-]+/i,
-  /transferir a[:\s]*[\d\-]{10,}/i, /banco[:\s]*[\w\s]+[:\s]*[\d\-]{10,}/i,
-];
-
-/** Política de WhatsApp: no enviar números de cuenta bancaria. Un teléfono no cuenta. */
-export function pareceCuentaBancaria(texto: string): boolean {
-  if (PATRONES_CUENTA.some((p) => p.test(texto))) return true;
-  if (!/\b\d{10,20}\b/.test(texto)) return false;
-  return !/\b(\+?\d{1,3}[-\s]?)?\(?\d{3}\)?[-\s]?\d{3}[-\s]?\d{4}\b/.test(texto);
-}
+// La regla vive en lib/politica-meta (la usan también el bot y el envío por WhatsApp).
+export { pareceCuentaBancaria } from "../lib/politica-meta";
+import { pareceCuentaBancaria } from "../lib/politica-meta";
 
 conversacionRoutes.post("/api/conversaciones/:id/send", requireAuth, async (c) => {
   const r = await conversacionOperable(c);

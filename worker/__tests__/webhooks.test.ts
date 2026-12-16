@@ -71,7 +71,7 @@ describe("webhook de Meta", () => {
   });
 
   it("el bot responde por WhatsApp y guarda la conversación", async () => {
-    expect((await recibirMeta(avisoMeta("hola"))).status).toBe(200);
+    expect((await recibirMeta(avisoMeta("qué tal, tienen delivery hoy?"))).status).toBe(200);
     expect(llamadasIA).toBe(1);
     expect(salientes).toHaveLength(1);
     expect(salientes[0].url).toMatch(/graph\.facebook\.com\/v24\.0\/PN-PRUEBA\/messages$/);
@@ -122,6 +122,29 @@ describe("webhook de Meta", () => {
     expect(textos().join("\n")).not.toContain("no lo manejamos por WhatsApp");
   });
 
+  it("un saludo («hola», «hello») se contesta sin IA, con el nombre del colmado", async () => {
+    await recibirMeta(avisoMeta("Hola buenas", "18095550201"));
+    await recibirMeta(avisoMeta("Hello", "18095550202"));
+    expect(llamadasIA).toBe(0);
+    expect(salientes).toHaveLength(2);
+    for (const t of textos()) expect(t).toContain("Bienvenido a *Colmado Meta*");
+  });
+
+  it("sin IA (sin llave o falla) el bot no se queda callado y no repite el aviso", async () => {
+    const antes = ia.crear;
+    ia.crear = () => ({ chat: { completions: { create: async () => { throw new Error("Falta la llave de OpenAI"); } } } }) as any;
+    try {
+      await recibirMeta(avisoMeta("tienen leche de cajita?", "18095550203"));
+      expect(textos()).toEqual(["🙌 Recibimos tu mensaje. En un momento te responde alguien del colmado por aquí."]);
+      salientes = [];
+      await recibirMeta(avisoMeta("y pan?", "18095550203"));
+      expect(salientes).toHaveLength(0);
+      const [conv] = await t.db.select().from(whatsappConversaciones).where(eq(whatsappConversaciones.clienteWhatsapp, "18095550203"));
+      const guardados = await t.db.select().from(whatsappMensajes).where(eq(whatsappMensajes.conversacionId, conv.id));
+      expect(guardados.filter((m) => m.rol === "user").map((m) => m.contenido)).toEqual(["tienen leche de cajita?", "y pan?"]);
+    } finally { ia.crear = antes; }
+  });
+
   it("ignora avisos de estado y de números que no son de ningún negocio", async () => {
     const estado = JSON.stringify({ object: "whatsapp_business_account", entry: [{ changes: [{ field: "messages", value: { metadata: { phone_number_id: "PN-PRUEBA" }, statuses: [{ id: "x", status: "read" }] } }] }] });
     expect((await recibirMeta(estado)).status).toBe(200);
@@ -147,7 +170,7 @@ describe("cola de avisos", () => {
     const encolados: AvisoWebhook[] = [];
     t.env.COLA_WEBHOOKS = { send: async (m: AvisoWebhook) => { encolados.push(m); } } as any;
     try {
-      expect((await recibirMeta(avisoMeta("hola", "18095557777"))).status).toBe(200);
+      expect((await recibirMeta(avisoMeta("qué tal, tienen delivery hoy?", "18095557777"))).status).toBe(200);
       expect(encolados).toHaveLength(1);
       expect(llamadasIA).toBe(0);
       expect(salientes).toHaveLength(0);

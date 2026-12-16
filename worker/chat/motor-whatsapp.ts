@@ -14,6 +14,8 @@ import { geocodificarDireccion, extraerCoordenadas } from "../lib/routeOptimizer
 import { stripInternalAddressContext } from "@shared/visible-message";
 import { META_POLICIES, REGLAS_META_WHATSAPP } from "../data/meta-policies";
 import { respuestaRestringidoWhatsApp } from "@shared/restringidos";
+import { textoTransferenciaWhatsApp } from "../lib/politica-meta";
+import { esSaludo, saludoPorHora } from "../bot/intenciones";
 import {
   storage, openai, openaiWhisper, sendWhatsAppMessageSmart, sendWhatsAppMessageWithToken, enrichColmadoWithMoneda,
   getColmadoTimezone, humanDelay, graphFetch, fetchExterno, tokenGlobalMeta, urlBasePublica, type AppLike,
@@ -413,6 +415,16 @@ export function registrarWebhooks(app: AppLike): void {
                       continue;
                     }
 
+                    // ============ SALUDO SIN IA (fase 1) ============
+                    // DELYWA: un saludo solo («hola», «buenas», «klk», «hello») se contesta sin IA, como el chat web.
+                    if (esSaludoWhatsApp(text)) {
+                      await storage.addMensaje(conversacion.id, "user", text);
+                      const saludo = `${saludoPorHora(colmadoTz)} 👋 Bienvenido a *${colmado.nombre}*.\n\nEscríbeme tu pedido y te lo llevamos 🛵. Por ejemplo:\n«2 libras de arroz, 1 aceite y 1 funda de pan»`;
+                      await sendWhatsAppMessageWithToken(phoneNumberId, from, saludo, accessToken);
+                      await storage.addMensaje(conversacion.id, "assistant", saludo);
+                      continue;
+                    }
+
                     // Check if customer is sending address
                     const addressKeywords = ["mi dirección", "mi direccion", "esta es mi", "envíenlo a", "envienlo a", "llévalo a", "llevalo a", "estoy en", "vivo en"];
                     const isAddressMessage = addressKeywords.some(kw => textLower.includes(kw));
@@ -588,14 +600,9 @@ export function registrarWebhooks(app: AppLike): void {
                               // Transfer selected — create order immediately so business can start preparing
                               await storage.updatePedidoEstado(pedidoEsperandoSustituciones.id, "pendiente_confirmacion");
                               const metodosPagoConfigSust2 = await storage.getMetodosPago(colmado.id);
-                              let infoBancosT = "";
-                              if (metodosPagoConfigSust2?.bancos?.length) {
-                                for (const banco of metodosPagoConfigSust2.bancos) {
-                                  infoBancosT += `\n• *${banco.nombre}:* ${banco.numeroCuenta} (${banco.tipoCuenta})`;
-                                }
-                              }
+                              // DELYWA: por WhatsApp no se mandan números de cuenta (política de Meta).
                               mensajeFinal = mensajeBase +
-                                `\n\n🏦 *Transferencia bancaria:*${infoBancosT || " El negocio te contactará con los datos."}` +
+                                `\n\n${textoTransferenciaWhatsApp(metodosPagoConfigSust2?.bancos, `${urlBasePublica()}/pedir/${colmado.slug}`)}` +
                                 `\n\n📄 *Por favor envía una foto del comprobante*, para poder procesar tu orden.`;
                             } else {
                               // Payment method unknown — ask client to select
@@ -726,13 +733,8 @@ export function registrarWebhooks(app: AppLike): void {
                         });
                         
                         // Get bank info - concise message
-                        let infoBancosTransf = "";
-                        if (metodosPagoConfigDirect?.bancos?.length) {
-                          infoBancosTransf = "\n\n🏦 *Datos para transferencia:*\n";
-                          for (const banco of metodosPagoConfigDirect.bancos) {
-                            infoBancosTransf += `• ${banco.nombre}: ${banco.numeroCuenta} (${banco.tipoCuenta})\n`;
-                          }
-                        }
+                        // DELYWA: por WhatsApp no se mandan números de cuenta (política de Meta).
+                        const infoBancosTransf = `\n\n${textoTransferenciaWhatsApp(metodosPagoConfigDirect?.bancos, `${urlBasePublica()}/pedir/${colmado.slug}`)}\n`;
                         
                         // Concise confirmation - order not dispatched until receipt confirmed
                         let mensajeTransf = `🏦 *Pedido #${pedidoEsperandoPago.id} - Pago por transferencia*\n`;
@@ -1068,12 +1070,20 @@ export function registrarWebhooks(app: AppLike): void {
                     
                     try {
                       // Process the message with AI
-                      const completion = await openai.chat.completions.create({
-                        model: "gpt-4o",
-                        messages: mensajesParaAI,
-                        response_format: { type: "json_object" },
-                        max_tokens: 800,
-                      });
+                      // DELYWA (fase 1): si la IA no está (sin llave) o falla, el bot nunca se queda callado.
+                      let completion: any;
+                      try {
+                        completion = await openai.chat.completions.create({
+                          model: "gpt-4o",
+                          messages: mensajesParaAI,
+                          response_format: { type: "json_object" },
+                          max_tokens: 800,
+                        });
+                      } catch (iaError) {
+                        console.error("[BOT] IA no disponible, respuesta de respaldo:", iaError instanceof Error ? iaError.message : iaError);
+                        await responderSinIA(colmado, conversacion, from, text, (m) => sendWhatsAppMessageWithToken(phoneNumberId, from, m, accessToken));
+                        continue;
+                      }
 
                       let datos: any = {};
                       try {
@@ -1516,4 +1526,31 @@ export function registrarWebhooks(app: AppLike): void {
       res.sendStatus(200); // Always return 200 to avoid Meta retrying
     }
   });
+}
+
+
+// ---------- DELYWA fase 1: lo básico sin IA ----------
+
+const SALUDOS_INGLES = /^(hello|hi|hey|hii|good (morning|afternoon|evening)|hello there)[\s!.¡?]*$/i;
+/** Solo un saludo, sin pedido dentro («hola quiero arroz» no es solo saludo). */
+export function esSaludoWhatsApp(texto: string): boolean {
+  const t = texto.trim();
+  return t.length <= 40 && (esSaludo(t) || SALUDOS_INGLES.test(t));
+}
+
+export const MENSAJE_RESPALDO = "🙌 Recibimos tu mensaje. En un momento te responde alguien del colmado por aquí.";
+
+/**
+ * La IA no respondió: se le avisa al cliente (una sola vez por hora, para no repetir)
+ * y al colmadero con un aviso al teléfono para que conteste él.
+ */
+async function responderSinIA(colmado: any, conversacion: any, from: string, texto: string, enviar: (m: string) => Promise<boolean>) {
+  const recientes = await storage.getMensajesByConversacion(conversacion.id, 6);
+  const yaAvisado = recientes.some((m: any) => m.rol === "assistant" && m.contenido === MENSAJE_RESPALDO
+    && Date.now() - new Date(m.fechaEnvio).getTime() < 3_600_000);
+  if (!yaAvisado) {
+    await enviar(MENSAJE_RESPALDO);
+    await storage.addMensaje(conversacion.id, "assistant", MENSAJE_RESPALDO);
+  }
+  await storage.avisarMensajeSinBot(colmado, from, texto);
 }
