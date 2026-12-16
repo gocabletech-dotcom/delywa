@@ -78,6 +78,9 @@ const ESTADOS_LEGIBLES: Record<string, string> = {
   llegando: "está llegando 📍", entregado: "entregado ✅", cancelado: "cancelado", retorno: "devuelto",
 };
 
+/** ¿El texto trae un precio? («RD$30», «$30», «30 pesos») */
+export const tienePrecio = (t: string) => /(rd\s?\$|\$\s?\d|\d+\s*(pesos|peso|dop)\b)/i.test(t);
+
 /** Por WhatsApp no se mandan números de cuenta (política de Meta): solo los bancos y dónde ver los datos. */
 async function cuentasDelCanal(c: Contexto): Promise<string> {
   if (c.canal !== "whatsapp") return textoCuentas(c.db, c.colmado.id);
@@ -579,7 +582,10 @@ function preguntaFrecuente(c: Contexto, texto: string, timezone: string): string
   }
   if (I.esPreguntaDelivery(texto)) {
     const costo = Number(c.colmado.costoDelivery ?? 0);
-    return `🛵 Sí, llevamos a domicilio${costo > 0 ? `. El delivery cuesta ${dinero(costo)}` : ""}${c.colmado.tiempoEstimado ? ` y tarda unos ${c.colmado.tiempoEstimado}` : ""}.`;
+    const tarda = c.colmado.tiempoEstimado ? ` y tarda unos ${c.colmado.tiempoEstimado}` : "";
+    // DELYWA fase 3: por WhatsApp el bot no dice precios; el costo va con el total que confirma el colmado.
+    if (c.canal === "whatsapp") return `🛵 Sí, llevamos a domicilio${tarda}. El costo del delivery te lo confirma el colmado junto con el total.`;
+    return `🛵 Sí, llevamos a domicilio${costo > 0 ? `. El delivery cuesta ${dinero(costo)}` : ""}${tarda}.`;
   }
   if (I.esPreguntaUbicacionColmado(texto)) return `📍 Estamos en ${c.colmado.direccion}.`;
   return null;
@@ -621,7 +627,9 @@ async function responder(c: Contexto, entradaOriginal: Entrada, textoOriginal: s
   const nombre = primerNombre(c.sesion);
   const primera = c.respuestasPrevias === 0;
   // Mejora 12: en el primer saludo, la oferta del día del colmado.
-  const oferta = primera ? (await ofertasVigentes(c.db, [c.colmado.id, ...(c.colmado.negocioPrincipalId ? [c.colmado.negocioPrincipalId] : [])]).catch(() => []))[0] : undefined;
+  const ofertaHoy = primera ? (await ofertasVigentes(c.db, [c.colmado.id, ...(c.colmado.negocioPrincipalId ? [c.colmado.negocioPrincipalId] : [])]).catch(() => []))[0] : undefined;
+  // DELYWA fase 3: por WhatsApp la oferta del día solo sale si no trae precios.
+  const oferta = ofertaHoy && !(c.canal === "whatsapp" && tienePrecio(ofertaHoy.texto)) ? ofertaHoy : undefined;
   const saludo = `${I.saludoPorHora(timezone)}${nombre ? `, ${nombre}` : ""} 👋${oferta ? `\n🔥 *Hoy:* ${oferta.texto}` : ""}`;
   // "finalizado" y "esperando_confirmacion_sustitucion" los pone el panel al confirmar el pedido: el pedido sigue vivo.
   const guardado = c.sesion.estadoConversacion || "inicial";

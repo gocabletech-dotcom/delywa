@@ -21,3 +21,11 @@ describe("política de Meta: números de cuenta", () => {
     expect(t).not.toMatch(/\d{6,}/);
   });
 });
+
+describe("baja (STOP)", () => {
+  it("reconoce el pedido de no recibir mensajes, sin confundirlo con cancelar un pedido", async () => {
+    const { pideBaja } = await import("../lib/politica-meta");
+    for (const t of ["STOP", "Stop.", "darme de baja", "No me escriban más"]) expect(pideBaja(t)).toBe(true);
+    for (const t of ["cancela el pedido", "no quiero el queso", "para mañana", "baja el volumen del radio"]) expect(pideBaja(t)).toBe(false);
+  });
+});

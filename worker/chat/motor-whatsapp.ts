@@ -14,7 +14,7 @@ import { geocodificarDireccion, extraerCoordenadas } from "../lib/routeOptimizer
 import { stripInternalAddressContext } from "@shared/visible-message";
 import { META_POLICIES, REGLAS_META_WHATSAPP } from "../data/meta-policies";
 import { respuestaRestringidoWhatsApp } from "@shared/restringidos";
-import { textoTransferenciaWhatsApp } from "../lib/politica-meta";
+import { MENSAJE_BAJA, pideBaja, textoTransferenciaWhatsApp } from "../lib/politica-meta";
 import { esSaludo, saludoPorHora } from "../bot/intenciones";
 import {
   storage, openai, openaiWhisper, sendWhatsAppMessageSmart, sendWhatsAppMessageWithToken, enrichColmadoWithMoneda,
@@ -419,6 +419,17 @@ export function registrarWebhooks(app: AppLike): void {
                         continue;
                       }
                     }
+
+                    // ============ BAJA: EL CLIENTE NO QUIERE MÁS MENSAJES (fase 3) ============
+                    // DELYWA: política de Meta. Se respeta y el panel ya no deja escribirle hasta que vuelva a escribir.
+                    if (pideBaja(text)) {
+                      await storage.addMensaje(conversacion.id, "user", text);
+                      await storage.marcarNoContactar(conversacion.id, true);
+                      await sendWhatsAppMessageWithToken(phoneNumberId, from, MENSAJE_BAJA, accessToken);
+                      await storage.addMensaje(conversacion.id, "assistant", MENSAJE_BAJA);
+                      continue;
+                    }
+                    if ((conversacion as any).noContactar) await storage.marcarNoContactar(conversacion.id, false);
 
                     // ============ PRODUCTOS QUE META NO DEJA VENDER POR WHATSAPP ============
                     // DELYWA: la Política de Comercio de Meta prohíbe vender alcohol y tabaco por WhatsApp.

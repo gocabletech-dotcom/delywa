@@ -44,3 +44,12 @@ export function textoTransferenciaWhatsApp(bancos: Array<{ nombre?: string | nul
   return `🏦 *Transferencia${nombres.length ? ` (${nombres.join(", ")})` : ""}:* por WhatsApp no enviamos números de cuenta. `
     + `El colmado te los da por llamada, o los ves en nuestro chat web: ${enlaceChatWeb}`;
 }
+
+/** DELYWA fase 3: el cliente pide no recibir mensajes (política de Meta: hay que respetarlo). */
+export function pideBaja(texto: string): boolean {
+  const t = texto.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z\s]/g, " ").replace(/\s+/g, " ").trim();
+  return ["stop", "baja", "darme de baja", "dame de baja", "unsubscribe", "no me escriban", "no me escriban mas",
+    "no me manden mensajes", "no me manden mas mensajes", "no quiero mensajes", "no quiero recibir mensajes", "no me envien mensajes"].includes(t);
+}
+
+export const MENSAJE_BAJA = "✅ Listo, no te enviaremos más mensajes. Si quieres pedir otra vez, solo escríbenos aquí.";

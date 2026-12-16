@@ -109,6 +109,11 @@ conversacionRoutes.post("/api/conversaciones/:id/send", requireAuth, async (c) =
   const chatWeb = await getChatWebSessionByConversacionId(db, conversacion.id);
   const hayWhatsApp = whatsappDisponible(c.env, colmado);
 
+  // DELYWA fase 3: el cliente pidió no recibir mensajes por WhatsApp; se respeta hasta que vuelva a escribir.
+  if (!chatWeb && conversacion.noContactar) {
+    return c.json({ error: "⚠️ Este cliente pidió no recibir mensajes por WhatsApp. Podrás escribirle cuando él vuelva a escribir.", policyViolation: "opt_out" }, 400);
+  }
+
   // DELYWA: Meta no deja vender alcohol ni tabaco por WhatsApp. En el chat web sí se puede escribir.
   if (!chatWeb) {
     const lista = [

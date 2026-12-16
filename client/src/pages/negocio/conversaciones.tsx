@@ -67,6 +67,8 @@ type Conversacion = {
   ultimoPedidoEstado: string | null;
   ultimoMensaje: string;
   esDelivery: boolean;
+  /** Pidió no recibir mensajes por WhatsApp (política de Meta). */
+  noContactar?: boolean;
   ultimoTexto?: string | null;
   ultimoRol?: string | null;
 };
@@ -672,6 +674,9 @@ export default function ConversacionesPage() {
                     <p className="text-[12px] text-[#8E8E93] truncate">
                       {selectedConversacion.esDelivery ? "Repartidor" : etiquetaEstado(selectedConversacion.ultimoPedidoEstado) || "Cliente"} · +{selectedConversacion.clienteWhatsapp.replace(/\D/g, "")}
                     </p>
+                    {selectedConversacion.noContactar && (
+                      <p className="text-[12px] text-[#FF3B30] truncate" data-testid="aviso-no-contactar">🚫 Pidió no recibir mensajes</p>
+                    )}
                   </div>
                   <a
                     href={`https://wa.me/${selectedConversacion.clienteWhatsapp.replace(/\D/g, "")}`}

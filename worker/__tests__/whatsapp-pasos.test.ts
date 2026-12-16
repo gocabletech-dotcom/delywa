@@ -115,6 +115,37 @@ describe("WhatsApp con el bot por pasos (sin OpenAI)", () => {
     expect(await t.db.select().from(chatWebSesiones)).toHaveLength(0);
   });
 
+  it("por WhatsApp el bot no dice el precio del delivery", async () => {
+    await recibir(texto("ustedes hacen delivery?"), "18095550305");
+    expect(todo()).toMatch(/domicilio/i);
+    expect(todo()).not.toMatch(/RD\$|\$\s?\d/);
+  });
+
+  it("«STOP»: se respeta, el panel no deja escribirle y se quita cuando vuelve a escribir", async () => {
+    const tel = "18095550306";
+    await recibir(texto("hola"), tel);
+    salientes = [];
+    await recibir(texto("STOP"), tel);
+    expect(enviados()).toEqual(["✅ Listo, no te enviaremos más mensajes. Si quieres pedir otra vez, solo escríbenos aquí."]);
+    let [conv] = await t.db.select().from(whatsappConversaciones).where(eq(whatsappConversaciones.clienteWhatsapp, tel));
+    expect(conv.noContactar).toBe(true);
+
+    const { createUser } = await import("../storage/users");
+    const d = await createUser(t.db, { idPrefix: "owner", email: "stop@delywa.test", password: "dueno1234", firstName: "Sara", role: "colmado_owner", colmadoId: negocio.id });
+    const antes = negocio.ownerUserId;
+    await t.db.update(colmados).set({ ownerUserId: d.id }).where(eq(colmados.id, negocio.id));
+    const panel = t.client();
+    expect((await panel.request("POST", "/api/auth/login", { username: "stop@delywa.test", password: "dueno1234" })).status).toBe(200);
+    const r = await panel.request("POST", `/api/conversaciones/${conv.id}/send`, { message: "Hola, ¿todo bien?" });
+    expect(r.status).toBe(400);
+    expect(r.json.policyViolation).toBe("opt_out");
+    await t.db.update(colmados).set({ ownerUserId: antes ?? null }).where(eq(colmados.id, negocio.id));
+
+    await recibir(texto("buenas, quiero un pan"), tel);
+    [conv] = await t.db.select().from(whatsappConversaciones).where(eq(whatsappConversaciones.clienteWhatsapp, tel));
+    expect(conv.noContactar).toBe(false);
+  });
+
   it("el dueño elige el bot; «Con OpenAI» pide la llave primero", async () => {
     const { createUser } = await import("../storage/users");
     const dueno = await createUser(t.db, { idPrefix: "owner", email: "dueno-pasos@delywa.test", password: "dueno1234", firstName: "Dora", role: "colmado_owner", colmadoId: negocio.id });

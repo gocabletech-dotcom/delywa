@@ -796,6 +796,8 @@ export const whatsappConversaciones = sqliteTable("whatsapp_conversaciones", {
   ultimoMensajeCliente: integer("ultimo_mensaje_cliente", { mode: "timestamp_ms" }),
   sesionActiva: integer("sesion_activa", { mode: "boolean" }).notNull().default(true),
   esDelivery: integer("es_delivery", { mode: "boolean" }).notNull().default(false),
+  /** DELYWA fase 3: el cliente pidió no recibir mensajes («STOP», «darme de baja»). Se quita solo si vuelve a escribir. */
+  noContactar: integer("no_contactar", { mode: "boolean" }).notNull().default(false),
 }, (t) => [
   index("wa_conv_colmado_cliente_idx").on(t.colmadoId, t.clienteWhatsapp),
   index("wa_conv_colmado_ultimo_idx").on(t.colmadoId, t.ultimoMensaje),

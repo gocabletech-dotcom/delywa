@@ -1,0 +1,1 @@
+ALTER TABLE `whatsapp_conversaciones` ADD `no_contactar` integer DEFAULT false NOT NULL;

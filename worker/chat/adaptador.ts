@@ -222,6 +222,9 @@ export const storage = {
   getColmado: async (id: number) => recordarNegocio(await getColmado(ctx().db, Number(id))),
   getPais: (id: number) => getPais(ctx().db, id),
   getMenuProductos: (colmadoId: number) => getMenuProductos(ctx().db, colmadoId),
+  /** DELYWA fase 3: el cliente pidió no recibir mensajes (o volvió a escribir y se quita). */
+  marcarNoContactar: (conversacionId: number, valor: boolean) =>
+    ctx().db.update(whatsappConversaciones).set({ noContactar: valor }).where(eq(whatsappConversaciones.id, conversacionId)),
   /** DELYWA fase 1: el bot no pudo contestar (sin IA): aviso al teléfono del colmadero y el panel se refresca. */
   avisarMensajeSinBot: async (colmado: any, telefono: string, texto: string) => {
     const { env, db } = ctx();
