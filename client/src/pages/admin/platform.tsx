@@ -12,7 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Loader2, Store, Users, Package, DollarSign, Settings, LogOut, MessageSquare, Save, X, Plus, Edit, ChevronDown, ChevronRight, MapPin, Phone, Trash2, Building2, Percent, Crown, Image, Video, Download, Tag, FileText, LayoutGrid, BookOpen, Sparkles, Check, AlertCircle, Ban, Play, Truck, Brain, Globe, KeyRound, ShieldCheck, Receipt, Activity } from "lucide-react";
+import { Home, Loader2, Store, Users, Package, DollarSign, Settings, LogOut, MessageSquare, Save, X, Plus, Edit, ChevronDown, ChevronRight, MapPin, Phone, Trash2, Building2, Percent, Crown, Image, Video, Download, Tag, FileText, LayoutGrid, BookOpen, Sparkles, Check, AlertCircle, Ban, Play, Truck, Brain, Globe, KeyRound, ShieldCheck, Receipt, Activity } from "lucide-react";
 import { SeguridadSection } from "@/components/admin/SeguridadSection";
 import { DosPasosCard } from "@/components/admin/DosPasosCard";
 import { AsistentePaginaSection } from "@/components/admin/AsistentePaginaSection";
@@ -23,6 +23,7 @@ import { FacturacionElectronicaSection } from "@/components/admin/FacturacionEle
 import { JergaAprendidaPanel } from "@/components/admin/JergaAprendidaPanel";
 import { JergaSimple } from "@/components/admin/JergaSimple";
 import { BotChatPanel } from "@/components/admin/BotChatPanel";
+import { InicioSection } from "@/components/admin/InicioSection";
 import { SaludSection } from "@/components/admin/SaludSection";
 import { IngresosSection } from "@/components/admin/IngresosSection";
 import promoVideo1 from "@assets/generated_videos/complete_delivery_flow_sequence.mp4";
@@ -204,7 +205,7 @@ function whatsappPlaceholder(pais: { codigo: string; prefijoCelular: string } | 
   return `Ej: ${prefix}${getPhoneExample(pais.codigo)}`;
 }
 
-type SectionType = "tipos-negocio" | "plantillas-menu" | "planes" | "negocios" | "jerga" | "system-prompt" | "datos-conocimiento" | "delivery-prompt" | "productos-restringidos" | "paises" | "zip-alert-template" | "integraciones" | "solicitudes" | "seguridad" | "facturacion" | "asistente-pagina" | "salud" | "ingresos" | "privacidad";
+type SectionType = "tipos-negocio" | "plantillas-menu" | "planes" | "negocios" | "jerga" | "system-prompt" | "datos-conocimiento" | "delivery-prompt" | "productos-restringidos" | "paises" | "zip-alert-template" | "integraciones" | "solicitudes" | "seguridad" | "facturacion" | "asistente-pagina" | "salud" | "ingresos" | "privacidad" | "inicio";
 
 const tiposNegocioLocal = [
   { value: "colmado", label: "Colmado" },
@@ -235,10 +236,12 @@ export default function PlatformAdminPage() {
   // ?seccion=salud (enlace de los correos de la plataforma) abre esa sección.
   const [activeSection, setActiveSection] = useState<SectionType>(() => {
     const q = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("seccion") : null;
-    return (q === "salud" || q === "ingresos" || q === "solicitudes" || q === "privacidad" ? q : "negocios") as SectionType;
+    return (q === "salud" || q === "ingresos" || q === "solicitudes" || q === "privacidad" || q === "negocios" ? q : "inicio") as SectionType;
   });
   
   const [expandedNegocio, setExpandedNegocio] = useState<number | null>(null);
+  const [busquedaNegocio, setBusquedaNegocio] = useState("");
+  const [filtroNegocio, setFiltroNegocio] = useState<"todos" | "activos" | "gracia" | "cortesia" | "otros">("todos");
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [showEditDialog, setShowEditDialog] = useState(false);
   const [showCreateUserDialog, setShowCreateUserDialog] = useState(false);
@@ -1759,6 +1762,22 @@ export default function PlatformAdminPage() {
     </div>
   );
 
+  const negociosFiltrados = (negocios ?? []).filter((n: any) => {
+    const q = busquedaNegocio.trim().toLowerCase();
+    if (q) {
+      const digitos = q.replace(/\D/g, "");
+      const tel = (String(n.whatsappNumero ?? n.telefono ?? "") + String(n.telefonoAlternativo ?? "")).replace(/\D/g, "");
+      const okNombre = String(n.nombre ?? "").toLowerCase().includes(q);
+      const okTel = digitos.length > 0 && tel.includes(digitos);
+      if (!okNombre && !okTel) return false;
+    }
+    if (filtroNegocio === "cortesia") return !!n.cortesia;
+    if (filtroNegocio === "activos") return !n.cortesia && n.estadoSuscripcion === "activa";
+    if (filtroNegocio === "gracia") return !n.cortesia && n.estadoSuscripcion === "en_gracia";
+    if (filtroNegocio === "otros") return !n.cortesia && n.estadoSuscripcion !== "activa" && n.estadoSuscripcion !== "en_gracia";
+    return true;
+  });
+
   const renderNegociosSection = () => (
     <>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4 mb-8">
@@ -1842,8 +1861,31 @@ export default function PlatformAdminPage() {
           </Button>
         </CardHeader>
         <CardContent className="p-0">
+          <div className="flex flex-col sm:flex-row gap-2 p-3 border-b bg-white" data-testid="filtros-negocios">
+            <Input
+              value={busquedaNegocio}
+              onChange={(e) => setBusquedaNegocio(e.target.value)}
+              placeholder="Buscar por nombre o teléfono"
+              className="sm:max-w-xs"
+              data-testid="input-buscar-negocio"
+            />
+            <div className="flex flex-wrap gap-2">
+              {([["todos", "Todos"], ["activos", "Activos"], ["gracia", "En gracia"], ["cortesia", "Cortesía"], ["otros", "Otros"]] as const).map(([k, t]) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setFiltroNegocio(k)}
+                  className={`px-3 py-1.5 rounded-full text-xs ${filtroNegocio === k ? "bg-emerald-600 text-white" : "bg-slate-100 text-slate-600"}`}
+                  data-testid={`filtro-negocio-${k}`}
+                >{t}</button>
+              ))}
+            </div>
+          </div>
+          {negociosFiltrados.length === 0 && (
+            <p className="p-6 text-center text-sm text-slate-500" data-testid="negocios-sin-resultados">Ningún negocio coincide con ese filtro.</p>
+          )}
           <div className="divide-y">
-            {negocios?.map((negocio) => {
+            {negociosFiltrados.map((negocio) => {
               const negocioUsers = getNegocioUsers(negocio.id);
               const isExpanded = expandedNegocio === negocio.id;
               const plan = planes?.find(p => p.id === negocio.planId);
@@ -3313,6 +3355,7 @@ export default function PlatformAdminPage() {
   );
 
   const sidebarItems = [
+    { id: "inicio" as SectionType, label: "Inicio", icon: Home },
     { id: "tipos-negocio" as SectionType, label: "Tipos de Negocio", icon: Tag },
     { id: "plantillas-menu" as SectionType, label: "Plantillas Menú", icon: BookOpen },
     { id: "jerga" as SectionType, label: "Jerga", icon: MessageSquare },
@@ -3336,6 +3379,7 @@ export default function PlatformAdminPage() {
 
   // Grupos del menú (solo organización; no se quita ninguna sección)
   const gruposMenu: { id: string; label: string; icon: typeof Store; secciones: SectionType[] }[] = [
+    { id: "inicio-g", label: "Inicio", icon: Home, secciones: ["inicio"] },
     { id: "negocios-g", label: "Negocios", icon: Store, secciones: ["negocios", "solicitudes", "tipos-negocio", "plantillas-menu"] },
     { id: "dinero", label: "Dinero", icon: DollarSign, secciones: ["planes", "ingresos", "facturacion"] },
     { id: "bot", label: "Bot e IA", icon: Brain, secciones: ["jerga", "system-prompt", "datos-conocimiento", "delivery-prompt", "zip-alert-template", "productos-restringidos", "asistente-pagina"] },
@@ -3484,6 +3528,7 @@ export default function PlatformAdminPage() {
               {activeSection === "asistente-pagina" && <AsistentePaginaSection />}
               {activeSection === "salud" && <SaludSection />}
               {activeSection === "ingresos" && <IngresosSection />}
+              {activeSection === "inicio" && <InicioSection onIr={(id) => setActiveSection(id as SectionType)} />}
             </>
           )}
         </main>
