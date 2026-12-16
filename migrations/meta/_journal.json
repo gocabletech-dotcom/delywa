@@ -281,6 +281,13 @@
       "when": 1797455388500,
       "tag": "0039_no_whatsapp",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "6",
+      "when": 1797460610042,
+      "tag": "0040_whatsapp_bot_sesiones",
+      "breakpoints": true
     }
   ]
 }

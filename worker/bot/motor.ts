@@ -4,6 +4,8 @@ import { mismoTelefono } from "../lib/telefono";
 import { conocimientoParaPrompt } from "../lib/conocimiento";
 import { botNoEntendidos, botRegistro, chatWebSesiones, clienteDirecciones, clientes, diccionarioJerga, menuProductos, pedidos, type ChatWebSesion, type Colmado } from "@shared/schema";
 import { textoCuentas } from "../lib/transferencia";
+import { textoTransferenciaWhatsApp } from "../lib/politica-meta";
+import { getMetodosPago } from "../storage/catalogos";
 import { tieneFuncion } from "../lib/plan";
 import type { Env } from "../env";
 import type { Db } from "../db";
@@ -47,6 +49,16 @@ type Contexto = {
   respuestasPrevias: number;
   /** El cliente ya usó este mismo teléfono (aparato) con este número: se le puede recordar su último pedido. */
   aparatoConocido?: boolean;
+  /**
+   * DELYWA fase 2: el mismo bot atiende WhatsApp. Ahí la sesión se guarda en otra tabla (`guardar`)
+   * y valen las reglas de Meta (sin números de cuenta). Sin `canal` es el chat de la página.
+   */
+  canal?: "web" | "whatsapp";
+  guardar?: (cambios: Partial<typeof chatWebSesiones.$inferInsert>) => Promise<void>;
+  /** WhatsApp: enlace del chat web del colmado (para la transferencia). */
+  enlaceChatWeb?: string;
+  /** WhatsApp: el adaptador guarda él mismo los mensajes, ya revisados con las reglas de Meta. */
+  sinGuardarMensajes?: boolean;
 };
 
 const PAGOS: Opcion[] = [{ texto: "💵 Efectivo" }, { texto: "💳 Tarjeta" }, { texto: "🏦 Transferencia" }];
@@ -65,6 +77,13 @@ const ESTADOS_LEGIBLES: Record<string, string> = {
   pendiente: "recibido y en cola", en_preparacion: "lo están preparando", listo: "listo para salir", en_camino: "va en camino 🛵",
   llegando: "está llegando 📍", entregado: "entregado ✅", cancelado: "cancelado", retorno: "devuelto",
 };
+
+/** Por WhatsApp no se mandan números de cuenta (política de Meta): solo los bancos y dónde ver los datos. */
+async function cuentasDelCanal(c: Contexto): Promise<string> {
+  if (c.canal !== "whatsapp") return textoCuentas(c.db, c.colmado.id);
+  const metodos = await getMetodosPago(c.db, c.colmado.id);
+  return textoTransferenciaWhatsApp((metodos as any)?.bancos, c.enlaceChatWeb ?? "");
+}
 
 const lista = (items: Anotado[]) => items.map((p) => `${p.emoji ?? emojiDe(p.nombre)} ${textoItem(p)}`).join("\n");
 const primerNombre = (s: ChatWebSesion) => (s.clienteNombre || "").trim().split(/\s+/)[0] || "";
@@ -85,6 +104,7 @@ async function jergaParaLeer(c: Contexto): Promise<Map<string, string>> {
 
 async function guardarSesion(c: Contexto, cambios: Partial<typeof chatWebSesiones.$inferInsert>) {
   Object.assign(c.sesion, cambios);
+  if (c.guardar) return c.guardar(cambios);
   await c.db.update(chatWebSesiones).set({ ...cambios, fechaUltimaActividad: new Date() }).where(eq(chatWebSesiones.sessionId, c.sesion.sessionId));
 }
 
@@ -233,7 +253,7 @@ async function crearElPedido(c: Contexto, metodo: I.Pago, montoPago: number | nu
     montoPago: montoPago ? String(montoPago) : "0",
     necesitaDevuelta: metodo === "efectivo" && Boolean(montoPago),
     estado: "pendiente_confirmacion",
-    notas: "Pedido hecho en el chat de la página",
+    notas: c.canal === "whatsapp" ? "Pedido hecho por WhatsApp (bot por pasos)" : "Pedido hecho en el chat de la página",
   } as any);
   await avisarPedidoNuevo(c.env, c.db, pedido);
   if (uso) await avisarUsoPedidos(c.env, c.db, c.colmado, { ...uso, usados: uso.usados + 1 });
@@ -257,7 +277,7 @@ async function crearElPedido(c: Contexto, metodo: I.Pago, montoPago: number | nu
 
   const pago = metodo === "efectivo"
     ? (montoPago ? `💵 Efectivo — pagas con ${dinero(montoPago)} (te llevamos la devuelta)` : "💵 Efectivo — pagas el monto exacto")
-    : metodo === "tarjeta" ? "💳 Tarjeta" : `🏦 Transferencia\n\n${await textoCuentas(c.db, c.colmado.id) || "El colmado te pasa la cuenta por aquí."}\n\n⏳ Espera que el colmado te confirme el total; luego transfiere y envíanos la *foto del comprobante* con el botón de abajo.`;
+    : metodo === "tarjeta" ? "💳 Tarjeta" : `🏦 Transferencia\n\n${await cuentasDelCanal(c) || "El colmado te pasa la cuenta por aquí."}\n\n⏳ Espera que el colmado te confirme el total; luego transfiere y envíanos la *foto del comprobante* con el botón de abajo.`;
   const nombre = primerNombre(c.sesion);
   return [{
     texto: `✅ ¡Listo${nombre ? `, ${nombre}` : ""}! Este es tu pedido #${pedido.id}:\n${lista(productos)}\n\n${casa ? "🏠 Tu casa (dirección guardada)" : `📍 ${direccion.startsWith("Ubicación compartida") ? "Tu ubicación compartida" : direccion}`}\n${pago}\n\n⏳ *${c.colmado.nombre}* está verificando tu pedido y te confirma el total por aquí.`,
@@ -541,7 +561,7 @@ async function contestarEntendido(c: Contexto, e: Entendido, texto: string, pre:
     case "pago": {
       if (e.hecho) return [{ texto: `${pre}📸 Envíanos la foto del comprobante con el botón de abajo y ${negocio} te confirma.`, opciones: [BOTON_COMPROBANTE] }];
       if (e.pregunta === "cuenta" || (e.pregunta === "acepta" && e.forma === "transferencia")) {
-        const cuentas = await textoCuentas(c.db, c.colmado.id);
+        const cuentas = await cuentasDelCanal(c);
         return [{ texto: `${pre}${cuentas ? `Sí, aceptamos transferencia.\n\n${cuentas}` : `Sí, aceptamos transferencia. Le pido las cuentas a ${negocio} y te las manda por aquí 🙏`}` }, ...sigue()];
       }
       if (e.pregunta === "acepta") return [{ texto: `${pre}Sí 👍 Aceptamos efectivo, tarjeta y transferencia.` }, ...sigue()];
@@ -585,6 +605,7 @@ function recordatorio(c: Contexto): Respuesta | null {
 export async function atenderChat(c: Contexto, entrada: Entrada): Promise<Respuesta[]> {
   await anotarMetrica(c, "mensajes");
   const texto = entrada.tipo === "texto" ? entrada.texto.trim() : "";
+  if (c.sinGuardarMensajes) return responder(c, entrada, texto);
   if (c.sesion.conversacionId && texto) await addMensaje(c.db, c.sesion.conversacionId, "user", texto, { audioUrl: entrada.tipo === "texto" ? entrada.audioUrl : undefined });
   if (c.sesion.conversacionId && entrada.tipo === "ubicacion") await addMensaje(c.db, c.sesion.conversacionId, "user", "[Ubicación compartida 📍]");
 

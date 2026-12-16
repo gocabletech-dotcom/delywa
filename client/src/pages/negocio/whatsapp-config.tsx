@@ -129,6 +129,7 @@ export default function WhatsAppConfigPage() {
                 </div>
               )}
             </div>
+            {puedeConectar && <BotWhatsApp colmadoId={colmadoId} />}
           </CardContent>
         </Card>
 
@@ -189,6 +190,40 @@ function NumeroEditable({ colmadoId, actual }: { colmadoId: number; actual: stri
         </Button>
       </div>
       <p className="text-xs text-gray-500">Con el código del país, por ejemplo 18095551234. Si conectas WhatsApp con Facebook, se pone solo.</p>
+    </div>
+  );
+}
+
+type EstadoBot = { modo: "pasos" | "openai"; elegido: "pasos" | "openai" | null; hayOpenAI: boolean };
+
+/** DELYWA fase 2: qué bot contesta el WhatsApp del negocio. */
+function BotWhatsApp({ colmadoId }: { colmadoId: number }) {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  const { data } = useQuery<EstadoBot>({
+    queryKey: ["bot-whatsapp", colmadoId],
+    queryFn: async () => { const r = await fetch(`/api/colmados/${colmadoId}/bot-whatsapp`); if (!r.ok) throw new Error("No se pudo leer"); return r.json(); },
+  });
+  const cambiar = async (modo: "pasos" | "openai") => {
+    const r = await fetch(`/api/colmados/${colmadoId}/bot-whatsapp`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ modo }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { toast({ title: "No se cambió", description: j.error || "Intenta de nuevo", variant: "destructive" }); return; }
+    queryClient.invalidateQueries({ queryKey: ["bot-whatsapp", colmadoId] });
+    toast({ title: modo === "pasos" ? "Bot por pasos activado" : "Bot con OpenAI activado" });
+  };
+  if (!data) return null;
+  const opcion = (modo: "pasos" | "openai", titulo: string, texto: string, deshabilitado = false) => (
+    <button type="button" disabled={deshabilitado} onClick={() => cambiar(modo)} data-testid={`bot-${modo}`}
+      className={`w-full text-left p-3 rounded-lg border min-w-0 ${data.modo === modo ? "border-green-600 bg-green-50" : "border-gray-200 bg-white"} ${deshabilitado ? "opacity-50" : ""}`}>
+      <div className="font-medium text-sm">{data.modo === modo ? "✅ " : ""}{titulo}</div>
+      <div className="text-xs text-gray-600 mt-1">{texto}</div>
+    </button>
+  );
+  return (
+    <div className="space-y-2" data-testid="bot-whatsapp">
+      <Label>Bot que contesta el WhatsApp</Label>
+      {opcion("pasos", "Por pasos (recomendado)", "El mismo bot del chat web: toma el pedido paso a paso, con botones. No necesita OpenAI. Cumple las reglas de Meta.")}
+      {opcion("openai", "Con OpenAI", data.hayOpenAI ? "El bot anterior con inteligencia artificial de OpenAI (tiene costo por uso)." : "Necesita la llave de OpenAI en Plataforma → Integraciones.", !data.hayOpenAI)}
     </div>
   );
 }

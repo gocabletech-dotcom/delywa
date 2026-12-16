@@ -41,7 +41,7 @@ beforeAll(async () => {
   pausas.enCola = [0, 0];
   const horario = { horaApertura: "00:00", horaCierre: "23:59", planId: 1, costoDelivery: "50" };
   [meta] = await t.db.insert(colmados).values({ ...horario, nombre: "Colmado Meta", slug: "colmado-meta", whatsappNumero: "18093330001", direccion: "A",
-    whatsappPhoneNumberId: "PN-PRUEBA", whatsappAccessToken: "token-negocio", tecnologiasHabilitadas: { meta: true } }).returning();
+    whatsappPhoneNumberId: "PN-PRUEBA", whatsappAccessToken: "token-negocio", tecnologiasHabilitadas: { meta: true, botWhatsapp: "openai" } }).returning();
   ia.crear = () => ({ chat: { completions: { create: async (args: any) => {
     llamadasIA++;
     const ultimo = String(args.messages.at(-1).content).toLowerCase();

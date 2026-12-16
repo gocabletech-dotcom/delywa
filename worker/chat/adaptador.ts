@@ -17,7 +17,11 @@ import { getDeliveriesByColmado, updateDeliveryEstado } from "../storage/deliver
 import type { Env } from "../env";
 import type { Db } from "../db";
 import { enviarWhatsApp, urlPublica } from "../lib/mensajeria";
-import { credencialesMeta, enviarPlantillaMeta, enviarTextoMeta, graphUrl, http } from "../lib/whatsapp";
+import { credencialesMeta, enviarBotonesMeta, enviarPedirUbicacionMeta, enviarPlantillaMeta, enviarTextoMeta, graphUrl, http } from "../lib/whatsapp";
+import { atenderWhatsApp, modoBotWhatsApp, type ModoBot } from "../bot/whatsapp";
+import { anotarNotaDeVoz, type Entrada } from "../bot/motor";
+import { iaDisponible, transcribir } from "../bot/ia";
+import { tieneFuncion } from "../lib/plan";
 import { enrichColmadoWithMoneda as conMoneda, getColmado, getColmadoTimezone as zonaHoraria, getPais } from "../storage/colmados";
 import { getConfiguracion, getMetodosPago, getTiposNegocio, upsertConfiguracion } from "../storage/catalogos";
 import { buscarRestringido } from "@shared/restringidos";
@@ -505,3 +509,46 @@ export const storage = {
     return getPlantillasByTipoNegocio(db, tipoNegocio);
   },
 };
+
+// ---------- DELYWA fase 2: bot por pasos en WhatsApp ----------
+
+/** «pasos» (bot del chat web, sin OpenAI) u «openai» (bot anterior). */
+export const modoBot = (colmado: any): ModoBot => modoBotWhatsApp(ctx().env, colmado);
+
+/** Atiende con el bot por pasos y envía por Meta con las credenciales del número. */
+export function atenderConPasos(colmado: any, conversacion: any, telefono: string, entrada: Entrada, cred: { phoneNumberId: string; accessToken: string }) {
+  const { env, db } = ctx();
+  return atenderWhatsApp({
+    env, db, colmado, conversacion, telefono, entrada,
+    enlaceChatWeb: `${urlBasePublica()}/pedir/${colmado.slug}`,
+    salida: {
+      texto: (t) => enviarTextoMeta(cred, telefono, t),
+      botones: (t, b) => enviarBotonesMeta(cred, telefono, t, b),
+      pedirUbicacion: (t) => enviarPedirUbicacionMeta(cred, telefono, t),
+    },
+  });
+}
+
+/** Nota de voz de WhatsApp → texto con la IA gratis de Cloudflare (si el plan la incluye). null si no se pudo. */
+export async function transcribirConCloudflare(mediaId: string, accessToken: string, colmadoId: number): Promise<string | null> {
+  const { env, db } = ctx();
+  try {
+    if (!iaDisponible(env) || !(await tieneFuncion(db, colmadoId, "ia"))) return null;
+    const media = await graphFetch(mediaId, { headers: { Authorization: `Bearer ${accessToken}` } });
+    if (!media.ok) return null;
+    const url = ((await media.json()) as any)?.url;
+    if (!url) return null;
+    const audio = await fetchExterno(url, { headers: { Authorization: `Bearer ${accessToken}` } });
+    if (!audio.ok) return null;
+    const bytes = new Uint8Array(await audio.arrayBuffer());
+    if (bytes.length > 3_000_000) return null;
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    const texto = await transcribir(env, btoa(bin), undefined, db, colmadoId);
+    await anotarNotaDeVoz(db, colmadoId);
+    return texto || null;
+  } catch (err) {
+    console.error("[BOT] No se pudo transcribir la nota de voz:", err instanceof Error ? err.message : err);
+    return null;
+  }
+}

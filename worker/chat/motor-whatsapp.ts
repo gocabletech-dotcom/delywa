@@ -19,6 +19,7 @@ import { esSaludo, saludoPorHora } from "../bot/intenciones";
 import {
   storage, openai, openaiWhisper, sendWhatsAppMessageSmart, sendWhatsAppMessageWithToken, enrichColmadoWithMoneda,
   getColmadoTimezone, humanDelay, graphFetch, fetchExterno, tokenGlobalMeta, urlBasePublica, type AppLike,
+  modoBot, atenderConPasos, transcribirConCloudflare,
 } from "./adaptador";
 import {
   validarZipEnDireccion, logZipMissingAlertAndNotify, evaluarElegibilidadMerge, getPalabraDevuelta, buildOrderStatusMessage,
@@ -238,6 +239,22 @@ export function registrarWebhooks(app: AppLike): void {
                     continue;
                   }
 
+                  // DELYWA fase 2: un botón tocado (respuesta interactiva) se lee como el texto del botón.
+                  if (message?.type === "interactive" || message?.type === "button") {
+                    const titulo = message.interactive?.button_reply?.title || message.interactive?.list_reply?.title || message.button?.text || "";
+                    if (titulo) { message.type = "text"; message.text = { body: titulo }; }
+                  }
+
+                  // DELYWA fase 2: con el bot por pasos, la ubicación la recibe él (sigue el paso en que va).
+                  const conPasos = modoBot(colmado) === "pasos"
+                    && !(await storage.getPedidosByClienteWhatsapp(colmado.id, from)).some((p: any) => p.estado === "esperando_pago");
+                  if (conPasos && message?.type === "location") {
+                    await atenderConPasos(colmado, conversacion, from,
+                      { tipo: "ubicacion", latitud: Number(message.location.latitude), longitud: Number(message.location.longitude) },
+                      { phoneNumberId, accessToken });
+                    continue;
+                  }
+
                   // Handle location messages
                   if (message?.type === "location") {
                     const lat = message.location.latitude;
@@ -360,7 +377,10 @@ export function registrarWebhooks(app: AppLike): void {
                   if (message?.type === "audio" && message?.audio?.id) {
                     console.log(`Received voice note from ${from}, transcribing...`);
                     
-                    const transcribedText = await transcribeWhatsAppAudio(message.audio.id, accessToken);
+                    // DELYWA fase 2: con el bot por pasos, la nota de voz la oye la IA gratis de Cloudflare.
+                    const transcribedText = conPasos
+                      ? await transcribirConCloudflare(message.audio.id, accessToken, colmado.id)
+                      : await transcribeWhatsAppAudio(message.audio.id, accessToken);
                     
                     if (!transcribedText) {
                       await sendWhatsAppMessageWithToken(phoneNumberId, from, 
@@ -412,6 +432,15 @@ export function registrarWebhooks(app: AppLike): void {
                       await sendWhatsAppMessageWithToken(phoneNumberId, from, respuestaRestringido, accessToken);
                       await storage.addMensaje(conversacion.id, "assistant", respuestaRestringido);
                       console.log(`[POLICY] ${deteccionRestringido.categoria} por WhatsApp -> chat web (${from})`);
+                      continue;
+                    }
+
+                    // ============ BOT POR PASOS (fase 2) ============
+                    // DELYWA: el mismo bot del chat web (reglas + IA gratis de Cloudflare), sin OpenAI.
+                    // Las reglas de Meta de arriba (24 horas, alcohol y tabaco) ya se aplicaron; las cuentas
+                    // bancarias y lo restringido que entienda la IA se revisan dentro del adaptador.
+                    if (conPasos) {
+                      await atenderConPasos(colmado, conversacion, from, { tipo: "texto", texto: text }, { phoneNumberId, accessToken });
                       continue;
                     }
 

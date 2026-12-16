@@ -67,6 +67,23 @@ async function enviarMeta(c: CredencialesMeta, cuerpo: Record<string, unknown>, 
 export const enviarTextoMeta = (c: CredencialesMeta, to: string, texto: string) =>
   enviarMeta(c, { to: soloDigitos(to), type: "text", text: { body: ocultarCuentas(texto) } }, "texto por Meta");
 
+/** DELYWA fase 2: mensaje con hasta 3 botones de respuesta (WhatsApp corta el título a 20 letras). */
+export const enviarBotonesMeta = (c: CredencialesMeta, to: string, texto: string, botones: string[]) =>
+  enviarMeta(c, {
+    to: soloDigitos(to), type: "interactive",
+    interactive: {
+      type: "button", body: { text: ocultarCuentas(texto).slice(0, 1024) },
+      action: { buttons: botones.slice(0, 3).map((t, i) => ({ type: "reply", reply: { id: `op_${i}`, title: t.slice(0, 20) } })) },
+    },
+  }, "botones por Meta");
+
+/** DELYWA fase 2: mensaje con el botón nativo «Enviar ubicación» de WhatsApp. */
+export const enviarPedirUbicacionMeta = (c: CredencialesMeta, to: string, texto: string) =>
+  enviarMeta(c, {
+    to: soloDigitos(to), type: "interactive",
+    interactive: { type: "location_request_message", body: { text: ocultarCuentas(texto).slice(0, 1024) }, action: { name: "send_location" } },
+  }, "pedir ubicación por Meta");
+
 /** Plantilla aprobada de Meta: es lo único que se puede enviar fuera de la ventana de 24 horas. */
 export const enviarPlantillaMeta = (c: CredencialesMeta, to: string, nombre: string, idioma: string, parametros: string[]) =>
   enviarMeta(c, {

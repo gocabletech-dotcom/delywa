@@ -257,7 +257,8 @@ export const colmados = sqliteTable("colmados", {
   codigoPostal: text("codigo_postal"),
   // Technology flags: which channels/integrations are enabled for this colmado
   tecnologiasHabilitadas: text("tecnologias_habilitadas", { mode: "json" })
-    .$type<{ meta?: boolean; link_pedido?: boolean }>()
+    /** botWhatsapp (DELYWA fase 2): «pasos» = bot por pasos del chat web (sin OpenAI); «openai» = bot anterior. Sin valor: por pasos si no hay llave de OpenAI. */
+    .$type<{ meta?: boolean; link_pedido?: boolean; botWhatsapp?: "pasos" | "openai" }>()
     .default({}),
   // Custom system prompt set by the colmado owner (overrides global default when non-empty)
   botPromptCustom: text("bot_prompt_custom"),
@@ -1083,6 +1084,24 @@ export const chatWebSesiones = sqliteTable("chat_web_sesiones", {
   index("chat_web_sesiones_colmado_idx").on(t.colmadoId),
   index("chat_web_sesiones_pedido_idx").on(t.pedidoId),
 ]);
+
+/**
+ * DELYWA fase 2: dónde va el bot por pasos (worker/bot/motor.ts) en cada conversación de WhatsApp.
+ * Es aparte de chat_web_sesiones para que los avisos del pedido sigan saliendo por WhatsApp.
+ * `datos`: los mismos campos de una sesión del chat web (paso, productos, dirección, pago…).
+ */
+export const whatsappBotSesiones = sqliteTable("whatsapp_bot_sesiones", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  colmadoId: integer("colmado_id").notNull().references(() => colmados.id, { onDelete: "cascade" }),
+  conversacionId: integer("conversacion_id").notNull().unique().references(() => whatsappConversaciones.id, { onDelete: "cascade" }),
+  clienteWhatsapp: text("cliente_whatsapp").notNull(),
+  datos: text("datos", { mode: "json" }).$type<Record<string, unknown>>().notNull().default({}),
+  fechaCreacion: integer("fecha_creacion", { mode: "timestamp_ms" }).default(sql`(cast(unixepoch('subsec') * 1000 as integer))`).notNull(),
+  fechaUltimaActividad: integer("fecha_ultima_actividad", { mode: "timestamp_ms" }).default(sql`(cast(unixepoch('subsec') * 1000 as integer))`).notNull(),
+}, (t) => [
+  index("whatsapp_bot_sesiones_colmado_idx").on(t.colmadoId),
+]);
+export type WhatsappBotSesion = typeof whatsappBotSesiones.$inferSelect;
 
 export const chatWebMensajes = sqliteTable("chat_web_mensajes", {
   id: integer("id").primaryKey({ autoIncrement: true }),

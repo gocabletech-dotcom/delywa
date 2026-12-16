@@ -13,6 +13,8 @@ import { urlPublica } from "../lib/mensajeria";
 import { soloDigitos } from "../lib/telefono";
 import { graphUrl, http } from "../lib/whatsapp";
 import { getColmado, isOwnerOfColmado, updateColmadoWhatsappConfig } from "../storage/colmados";
+import { modoBotWhatsApp } from "../bot/whatsapp";
+import { llaveOpenAI } from "../lib/integraciones";
 
 // Conexión de WhatsApp de cada negocio: Meta (registro integrado).
 export const whatsappRoutes = new Hono<AppEnv>();
@@ -35,6 +37,27 @@ async function negocioConfigurable(c: Context<AppEnv>, id: number): Promise<{ co
   }
   return { colmado, db };
 }
+
+// ---------- DELYWA fase 2: qué bot atiende el WhatsApp ----------
+
+whatsappRoutes.get("/api/colmados/:id/bot-whatsapp", requireAuth, async (c) => {
+  const r = await negocioConfigurable(c, Number(c.req.param("id")));
+  if ("error" in r) return r.error;
+  const elegido = (r.colmado.tecnologiasHabilitadas as any)?.botWhatsapp ?? null;
+  return c.json({ modo: modoBotWhatsApp(c.env, r.colmado), elegido, hayOpenAI: Boolean(llaveOpenAI(c.env, r.colmado.id)) });
+});
+
+whatsappRoutes.put("/api/colmados/:id/bot-whatsapp", requireAuth, async (c) => {
+  const r = await negocioConfigurable(c, Number(c.req.param("id")));
+  if ("error" in r) return r.error;
+  const { modo } = await cuerpo(c);
+  if (modo !== "pasos" && modo !== "openai" && modo !== null) return c.json({ error: "Modo inválido" }, 400);
+  if (modo === "openai" && !llaveOpenAI(c.env, r.colmado.id)) return c.json({ error: "Para usar el bot con OpenAI primero hay que poner la llave de OpenAI en Integraciones." }, 400);
+  const tecnologias = { ...((r.colmado.tecnologiasHabilitadas as any) || {}) };
+  if (modo === null) delete tecnologias.botWhatsapp; else tecnologias.botWhatsapp = modo;
+  await r.db.update(colmados).set({ tecnologiasHabilitadas: tecnologias }).where(eq(colmados.id, r.colmado.id));
+  return c.json({ modo: modoBotWhatsApp(c.env, { id: r.colmado.id, tecnologiasHabilitadas: tecnologias } as any), elegido: modo });
+});
 
 // ---------- Meta: registro integrado ----------
 
