@@ -1837,15 +1837,15 @@ export default function PlatformAdminPage() {
 
   const renderNegociosSection = () => (
     <>
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4 mb-8">
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 md:gap-4 mb-8 [&>*]:min-w-0">
         <Card className="bg-white border-0 shadow-sm hover:shadow-md transition-shadow" data-testid="card-total-negocios">
           <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
                 <p className="text-sm text-slate-500 font-medium">Negocios</p>
                 <p className="text-3xl font-bold text-slate-800">{stats?.totalColmados || 0}</p>
               </div>
-              <div className="p-3 bg-emerald-50 rounded-xl">
+              <div className="shrink-0 p-3 bg-emerald-50 rounded-xl">
                 <Store className="h-6 w-6 text-emerald-600" />
               </div>
             </div>
@@ -1854,12 +1854,12 @@ export default function PlatformAdminPage() {
 
         <Card className="bg-white border-0 shadow-sm hover:shadow-md transition-shadow" data-testid="card-total-deliveries">
           <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
                 <p className="text-sm text-slate-500 font-medium">Deliveries</p>
                 <p className="text-3xl font-bold text-slate-800">{stats?.totalDeliveries || 0}</p>
               </div>
-              <div className="p-3 bg-blue-50 rounded-xl">
+              <div className="shrink-0 p-3 bg-blue-50 rounded-xl">
                 <Users className="h-6 w-6 text-blue-600" />
               </div>
             </div>
@@ -1868,12 +1868,12 @@ export default function PlatformAdminPage() {
 
         <Card className="bg-white border-0 shadow-sm hover:shadow-md transition-shadow" data-testid="card-total-pedidos">
           <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
                 <p className="text-sm text-slate-500 font-medium">Pedidos</p>
                 <p className="text-3xl font-bold text-slate-800">{stats?.totalPedidos || 0}</p>
               </div>
-              <div className="p-3 bg-orange-50 rounded-xl">
+              <div className="shrink-0 p-3 bg-orange-50 rounded-xl">
                 <Package className="h-6 w-6 text-orange-600" />
               </div>
             </div>
@@ -1882,14 +1882,14 @@ export default function PlatformAdminPage() {
 
         <Card className="bg-white border-0 shadow-sm hover:shadow-md transition-shadow" data-testid="card-total-ventas">
           <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
                 <p className="text-sm text-slate-500 font-medium">Ventas</p>
-                <p className="text-2xl md:text-3xl font-bold text-slate-800">
+                <p className="text-2xl xl:text-3xl font-bold text-slate-800 truncate" title={`RD$${parseFloat(stats?.totalVentas || "0").toLocaleString()}`}>
                   RD${parseFloat(stats?.totalVentas || "0").toLocaleString()}
                 </p>
               </div>
-              <div className="p-3 bg-green-50 rounded-xl">
+              <div className="shrink-0 p-3 bg-green-50 rounded-xl">
                 <DollarSign className="h-6 w-6 text-green-600" />
               </div>
             </div>

@@ -44,7 +44,7 @@ export function MenuPlataforma({ grupos, activo, onElegir, nombreUsuario, onSali
 
   return (
     <div className="min-h-screen bg-slate-50" data-testid="platform-admin-page">
-      <div className="md:hidden sticky top-0 z-30 flex items-center gap-3 px-4 py-2.5 border-b border-[#27272a] bg-[#121214] text-[#f4f4f5]" data-testid="menu-barra-movil">
+      <div className="lg:hidden sticky top-0 z-30 flex items-center gap-3 px-4 py-2.5 border-b border-[#27272a] bg-[#121214] text-[#f4f4f5]" data-testid="menu-barra-movil">
         <button type="button" aria-label="Abrir el menú" aria-expanded={abierto} onClick={() => setAbierto(true)} className="p-1 -ml-1 text-[#f4f4f5]" data-testid="boton-menu-movil">
           <Icono nombre="menu" className="w-7 h-7" />
         </button>
@@ -52,11 +52,11 @@ export function MenuPlataforma({ grupos, activo, onElegir, nombreUsuario, onSali
         <b className="font-bold">Delywa</b>
       </div>
 
-      {abierto && <div className="md:hidden fixed inset-0 z-40 bg-black/55" onClick={() => setAbierto(false)} data-testid="menu-fondo" />}
+      {abierto && <div className="lg:hidden fixed inset-0 z-40 bg-black/55" onClick={() => setAbierto(false)} data-testid="menu-fondo" />}
 
-      <div className="md:grid md:grid-cols-[300px_minmax(0,1fr)]">
+      <div className="lg:grid lg:grid-cols-[300px_minmax(0,1fr)]">
         <aside
-          className={`bg-[#121214] border-r border-[#27272a] text-[#f4f4f5] flex flex-col fixed inset-y-0 left-0 w-[290px] z-50 transition-transform duration-200 md:sticky md:top-0 md:bottom-auto md:w-auto md:h-screen md:z-auto md:self-start ${abierto ? "" : "max-md:-translate-x-full"}`}
+          className={`bg-[#121214] border-r border-[#27272a] text-[#f4f4f5] flex flex-col fixed inset-y-0 left-0 w-[290px] z-50 transition-transform duration-200 lg:sticky lg:top-0 lg:bottom-auto lg:w-auto lg:h-screen lg:z-auto lg:self-start ${abierto ? "" : "max-lg:-translate-x-full"}`}
           data-testid="menu-lateral"
         >
           <div className="flex items-center gap-3 px-5 py-4 border-b border-[#27272a] min-h-[80px]">
@@ -65,7 +65,7 @@ export function MenuPlataforma({ grupos, activo, onElegir, nombreUsuario, onSali
               <b className="block text-[1.05rem] leading-tight">Delywa</b>
               <small className="text-emerald-400 font-bold text-[.72rem] tracking-[.08em] uppercase">Plataforma</small>
             </div>
-            <button type="button" aria-label="Cerrar el menú" onClick={() => setAbierto(false)} className="md:hidden p-1 text-[#c4c4cc]" data-testid="boton-cerrar-menu">
+            <button type="button" aria-label="Cerrar el menú" onClick={() => setAbierto(false)} className="lg:hidden p-1 text-[#c4c4cc]" data-testid="boton-cerrar-menu">
               <Icono nombre="cerrar" className="w-6 h-6" />
             </button>
           </div>
