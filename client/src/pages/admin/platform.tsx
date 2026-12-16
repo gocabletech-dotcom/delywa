@@ -3334,6 +3334,16 @@ export default function PlatformAdminPage() {
     { id: "seguridad" as SectionType, label: "Seguridad", icon: ShieldCheck },
   ];
 
+  // Grupos del menú (solo organización; no se quita ninguna sección)
+  const gruposMenu: { id: string; label: string; icon: typeof Store; secciones: SectionType[] }[] = [
+    { id: "negocios-g", label: "Negocios", icon: Store, secciones: ["negocios", "solicitudes", "tipos-negocio", "plantillas-menu"] },
+    { id: "dinero", label: "Dinero", icon: DollarSign, secciones: ["planes", "ingresos", "facturacion"] },
+    { id: "bot", label: "Bot e IA", icon: Brain, secciones: ["jerga", "system-prompt", "datos-conocimiento", "delivery-prompt", "zip-alert-template", "productos-restringidos", "asistente-pagina"] },
+    { id: "sistema", label: "Sistema", icon: Activity, secciones: ["salud", "integraciones", "seguridad", "privacidad", "paises"] },
+  ];
+  const itemPorId = (id: SectionType) => sidebarItems.find((i) => i.id === id)!;
+  const grupoActivo = gruposMenu.find((g) => g.secciones.includes(activeSection)) ?? gruposMenu[0];
+
   if (dosPasos?.obligatorio && !dosPasos.activo) {
     return (
       <div className="min-h-screen bg-slate-50 p-4 flex items-start justify-center" data-testid="platform-dos-pasos-obligatorio">
@@ -3380,46 +3390,69 @@ export default function PlatformAdminPage() {
 
       <div className="flex">
         <aside className="w-64 min-h-[calc(100vh-64px)] bg-white border-r shadow-sm hidden md:block">
-          <nav className="p-4 space-y-1">
-            {sidebarItems.map((item) => (
-              <button
-                key={item.id}
-                onClick={() => setActiveSection(item.id)}
-                className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg text-left transition-colors ${
-                  activeSection === item.id
-                    ? "bg-emerald-50 text-emerald-700 font-medium"
-                    : "text-slate-600 hover:bg-slate-50"
-                }`}
-                data-testid={`sidebar-${item.id}`}
-              >
-                <item.icon className={`w-5 h-5 ${activeSection === item.id ? "text-emerald-600" : "text-slate-400"}`} />
-                {item.label}
-              </button>
+          <nav className="p-4 space-y-5" data-testid="sidebar-nav">
+            {gruposMenu.map((g) => (
+              <div key={g.id} className="space-y-1">
+                <p className="px-4 text-xs font-semibold uppercase tracking-wide text-slate-400">{g.label}</p>
+                {g.secciones.map((sid) => {
+                  const item = itemPorId(sid);
+                  return (
+                    <button
+                      key={item.id}
+                      onClick={() => setActiveSection(item.id)}
+                      className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-lg text-left transition-colors ${
+                        activeSection === item.id
+                          ? "bg-emerald-50 text-emerald-700 font-medium"
+                          : "text-slate-600 hover:bg-slate-50"
+                      }`}
+                      data-testid={`sidebar-${item.id}`}
+                    >
+                      <item.icon className={`w-5 h-5 ${activeSection === item.id ? "text-emerald-600" : "text-slate-400"}`} />
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
             ))}
           </nav>
         </aside>
 
         <div className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t shadow-lg z-40">
+          <div className="flex gap-2 overflow-x-auto px-2 pt-2" data-testid="mobile-nav-secciones">
+            {grupoActivo.secciones.map((sid) => {
+              const item = itemPorId(sid);
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => setActiveSection(item.id)}
+                  className={`shrink-0 px-3 py-1.5 rounded-full text-xs whitespace-nowrap transition-colors ${
+                    activeSection === item.id ? "bg-emerald-50 text-emerald-700 font-medium" : "bg-slate-100 text-slate-600"
+                  }`}
+                  data-testid={`mobile-nav-${item.id}`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
           <nav className="flex justify-around p-2">
-            {sidebarItems.map((item) => (
+            {gruposMenu.map((g) => (
               <button
-                key={item.id}
-                onClick={() => setActiveSection(item.id)}
-                className={`flex flex-col items-center gap-1 px-4 py-2 rounded-lg transition-colors ${
-                  activeSection === item.id
-                    ? "text-emerald-600"
-                    : "text-slate-400"
+                key={g.id}
+                onClick={() => setActiveSection(g.secciones[0])}
+                className={`flex flex-col items-center gap-1 px-3 py-1 rounded-lg transition-colors ${
+                  grupoActivo.id === g.id ? "text-emerald-600" : "text-slate-400"
                 }`}
-                data-testid={`mobile-nav-${item.id}`}
+                data-testid={`mobile-grupo-${g.id}`}
               >
-                <item.icon className="w-5 h-5" />
-                <span className="text-xs">{item.label.split(" ")[0]}</span>
+                <g.icon className="w-5 h-5" />
+                <span className="text-xs">{g.label}</span>
               </button>
             ))}
           </nav>
         </div>
 
-        <main className="flex-1 p-4 md:p-8 pb-24 md:pb-8">
+        <main className="flex-1 p-4 md:p-8 pb-32 md:pb-8">
           {isLoading ? (
             <div className="flex justify-center py-12">
               <Loader2 className="w-8 h-8 animate-spin text-emerald-600" />
