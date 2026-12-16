@@ -805,9 +805,7 @@ export default function SettingsPage() {
                       data-testid="input-impuesto"
                     />
                     <p className="text-xs text-gray-500">
-                      {parseFloat(formData.impuesto) > 0 
-                        ? `Se aplicará ${formData.impuesto}% de impuesto a cada factura`
-                        : "Si está en 0%, no se calculará impuesto"}
+                      Guarda el porcentaje de ITBIS de tu negocio. Por ahora no se suma automáticamente al total de los pedidos.
                     </p>
                   </div>
                   <div className="space-y-2">

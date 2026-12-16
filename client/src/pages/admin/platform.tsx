@@ -24,6 +24,7 @@ import { JergaAprendidaPanel } from "@/components/admin/JergaAprendidaPanel";
 import { JergaSimple } from "@/components/admin/JergaSimple";
 import { BotChatPanel } from "@/components/admin/BotChatPanel";
 import { PuestaEnMarchaSection } from "@/components/admin/PuestaEnMarchaSection";
+import { ImpuestosSection } from "@/components/admin/ImpuestosSection";
 import { InicioSection } from "@/components/admin/InicioSection";
 import { SaludSection } from "@/components/admin/SaludSection";
 import { IngresosSection } from "@/components/admin/IngresosSection";
@@ -213,7 +214,7 @@ function whatsappPlaceholder(pais: { codigo: string; prefijoCelular: string } | 
 const MOTIVOS_CORTESIA: Array<[string, string]> = [["demo", "Demo"], ["socio", "Socio"], ["piloto", "Piloto"], ["regalo", "Regalo"], ["otro", "Otro"]];
 const nombreMotivo = (m?: string | null) => MOTIVOS_CORTESIA.find(([k]) => k === m)?.[1] ?? "";
 
-type SectionType = "tipos-negocio" | "plantillas-menu" | "planes" | "negocios" | "jerga" | "system-prompt" | "datos-conocimiento" | "delivery-prompt" | "productos-restringidos" | "paises" | "zip-alert-template" | "integraciones" | "solicitudes" | "seguridad" | "facturacion" | "asistente-pagina" | "salud" | "ingresos" | "privacidad" | "inicio" | "puesta-en-marcha";
+type SectionType = "tipos-negocio" | "plantillas-menu" | "planes" | "negocios" | "jerga" | "system-prompt" | "datos-conocimiento" | "delivery-prompt" | "productos-restringidos" | "paises" | "zip-alert-template" | "integraciones" | "solicitudes" | "seguridad" | "facturacion" | "asistente-pagina" | "salud" | "ingresos" | "privacidad" | "inicio" | "puesta-en-marcha" | "impuestos";
 
 const tiposNegocioLocal = [
   { value: "colmado", label: "Colmado" },
@@ -3428,6 +3429,7 @@ export default function PlatformAdminPage() {
     { id: "privacidad" as SectionType, label: "Privacidad", icon: ShieldCheck },
     { id: "asistente-pagina" as SectionType, label: "Asistente de la página", icon: MessageSquare },
     { id: "negocios" as SectionType, label: "Negocios", icon: Store },
+    { id: "impuestos" as SectionType, label: "Impuestos", icon: Percent },
     { id: "facturacion" as SectionType, label: "Factura electrónica", icon: Receipt },
     { id: "integraciones" as SectionType, label: "Integraciones", icon: KeyRound },
     { id: "seguridad" as SectionType, label: "Seguridad", icon: ShieldCheck },
@@ -3437,7 +3439,7 @@ export default function PlatformAdminPage() {
   const gruposMenu: { id: string; label: string; icon: typeof Store; secciones: SectionType[] }[] = [
     { id: "inicio-g", label: "Inicio", icon: Home, secciones: ["inicio", "puesta-en-marcha"] },
     { id: "negocios-g", label: "Negocios", icon: Store, secciones: ["negocios", "solicitudes", "tipos-negocio", "plantillas-menu"] },
-    { id: "dinero", label: "Dinero", icon: DollarSign, secciones: ["planes", "ingresos", "facturacion"] },
+    { id: "dinero", label: "Dinero", icon: DollarSign, secciones: ["planes", "ingresos", "impuestos", "facturacion"] },
     { id: "bot", label: "Bot e IA", icon: Brain, secciones: ["jerga", "system-prompt", "datos-conocimiento", "delivery-prompt", "zip-alert-template", "productos-restringidos", "asistente-pagina"] },
     { id: "sistema", label: "Sistema", icon: Activity, secciones: ["salud", "integraciones", "seguridad", "privacidad", "paises"] },
   ];
@@ -3585,6 +3587,7 @@ export default function PlatformAdminPage() {
               {activeSection === "salud" && <SaludSection />}
               {activeSection === "ingresos" && <IngresosSection />}
               {activeSection === "puesta-en-marcha" && <PuestaEnMarchaSection onIr={(id) => setActiveSection(id as SectionType)} />}
+              {activeSection === "impuestos" && <ImpuestosSection />}
               {activeSection === "inicio" && <InicioSection onIr={(id) => setActiveSection(id as SectionType)} />}
             </>
           )}
