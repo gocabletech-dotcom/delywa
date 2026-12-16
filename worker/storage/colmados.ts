@@ -85,7 +85,11 @@ export async function enrichColmadoWithMoneda<T extends { paisId?: number | null
  * `conAcceso` = el usuario administra ese negocio; el público nunca recibe
  * el prompt del bot ni el id del dueño. Las columnas de Evolution (ya sin uso) no salen nunca.
  */
-export function toSafeColmado<T extends Partial<Colmado>>(colmado: T, conAcceso: boolean) {
+export function toSafeColmado<T extends Partial<Colmado>>(colmado: T, conAcceso: boolean, esPlataforma = false) {
+  // Motivo, quién y cuándo de la Cortesía son datos internos de la plataforma: el dueño solo ve que la tiene.
+  const { cortesiaMotivo, cortesiaPor, cortesiaDesde, cortesiaRevision, ...sinInternos } = colmado;
+  const interno = esPlataforma ? { cortesiaMotivo, cortesiaPor, cortesiaDesde, cortesiaRevision } : {};
+  colmado = { ...sinInternos, ...interno } as unknown as T;
   const { whatsappAccessToken, evolutionApiKey: _k, evolutionApiUrl: _u, evolutionInstanceName: _i, botPromptCustom, ownerUserId, ...publico } = colmado;
   const whatsappConfigured = Boolean(colmado.whatsappPhoneNumberId && whatsappAccessToken);
   if (!conAcceso) return { ...publico, whatsappConfigured };

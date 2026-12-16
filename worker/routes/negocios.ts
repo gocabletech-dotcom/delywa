@@ -1,3 +1,4 @@
+import { datosCortesia } from "../lib/cortesia";
 import { Hono } from "hono";
 import { fromZodError } from "zod-validation-error";
 import { insertColmadoSchema, type Colmado } from "@shared/schema";
@@ -142,11 +143,12 @@ negocioRoutes.get("/api/colmados/:id", async (c) => {
   const db = getDb(c.env.DB);
   const colmado = Number.isInteger(id) ? await getColmado(db, id) : undefined;
   if (!colmado) return c.json({ error: "Colmado no encontrado" }, 404);
-  let conAcceso = false, personal = false;
+  let conAcceso = false, personal = false, esPlataforma = false;
   const userId = c.var.session.data.userId;
   if (userId) {
     const user = await getUserById(db, userId);
     conAcceso = Boolean(user && (user.role === "platform_admin" || (user.role === "colmado_owner" && await isOwnerOfColmado(db, user.id, id))));
+    esPlataforma = user?.role === "platform_admin";
     personal = conAcceso || Boolean(user && await canUserAccessColmado(db, user, id));
   }
   // Quien no trabaja en el negocio solo ve lo que ve cualquier cliente (no plan, suscripción ni configuración).
@@ -154,7 +156,7 @@ negocioRoutes.get("/api/colmados/:id", async (c) => {
     const { nombre, slug, logo, colorPrimario, direccion, ciudad, provincia, whatsappNumero, tipoNegocio, costoDelivery, tiempoEstimado, horarios, estaAbiertoManual, mensajeCerrado, paisId } = colmado as Record<string, any>;
     return c.json(await enrichColmadoWithMoneda(db, { id, nombre, slug, logo, colorPrimario, direccion, ciudad, provincia, whatsappNumero, tipoNegocio, costoDelivery, tiempoEstimado, horarios, estaAbiertoManual, mensajeCerrado, paisId } as any));
   }
-  return c.json(await enrichColmadoWithMoneda(db, toSafeColmado(colmado, conAcceso)));
+  return c.json(await enrichColmadoWithMoneda(db, toSafeColmado(colmado, conAcceso, esPlataforma)));
 });
 
 negocioRoutes.post("/api/colmados", requireAuth, requireAdmin, async (c) => {
@@ -238,9 +240,12 @@ negocioRoutes.patch("/api/colmados/:id", requireAuth, async (c) => {
     if (body.diasGracia !== undefined) updateData.diasGracia = parseInt(body.diasGracia);
     if (body.tecnologiasHabilitadas !== undefined) updateData.tecnologiasHabilitadas = body.tecnologiasHabilitadas;
     // Cortesía: todo incluido, sin límites y sin vencer (no se cobra). Al quitarla vuelve a su plan y su fecha.
-    if (body.cortesia !== undefined) {
-      updateData.cortesia = body.cortesia === true;
-      if (body.cortesia === true) updateData.estadoSuscripcion = "activa";
+    if (body.cortesia !== undefined || body.cortesiaMotivo !== undefined || body.cortesiaRevision !== undefined) {
+      const actual = await getColmado(db, id);
+      const r = datosCortesia(body, actual, user.email ?? user.firstName ?? user.id);
+      if ("error" in r) return c.json({ error: r.error }, 400);
+      Object.assign(updateData, r.datos);
+      if (body.cortesia !== undefined) c.set("bitacoraDetalle", `cortesia=${body.cortesia === true ? "si" : "no"}${body.cortesiaMotivo ? ` motivo=${String(body.cortesiaMotivo)}` : ""}`);
     }
   }
   for (const key of ["fechaInicioPlan", "fechaVencimiento"] as const) {
@@ -267,7 +272,7 @@ negocioRoutes.patch("/api/colmados/:id", requireAuth, async (c) => {
       await revisarPlanes(c.env, db);
       updated = (await getColmado(db, id)) ?? updated;
     }
-    return c.json(await enrichColmadoWithMoneda(db, toSafeColmado(updated, true)));
+    return c.json(await enrichColmadoWithMoneda(db, toSafeColmado(updated, true, esAdmin)));
   } catch (error) {
     if (isUniqueViolation(error)) return c.json({ error: "Este número de WhatsApp ya está registrado" }, 409);
     throw error;

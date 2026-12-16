@@ -62,6 +62,10 @@ interface Negocio {
   fechaVencimiento: string | null;
   estadoSuscripcion: string;
   cortesia?: boolean;
+  cortesiaMotivo?: string | null;
+  cortesiaPor?: string | null;
+  cortesiaDesde?: string | null;
+  cortesiaRevision?: string | null;
   diaCorte: number;
   diasGracia: number;
   paisId: number | null;
@@ -206,6 +210,9 @@ function whatsappPlaceholder(pais: { codigo: string; prefijoCelular: string } | 
   return `Ej: ${prefix}${getPhoneExample(pais.codigo)}`;
 }
 
+const MOTIVOS_CORTESIA: Array<[string, string]> = [["demo", "Demo"], ["socio", "Socio"], ["piloto", "Piloto"], ["regalo", "Regalo"], ["otro", "Otro"]];
+const nombreMotivo = (m?: string | null) => MOTIVOS_CORTESIA.find(([k]) => k === m)?.[1] ?? "";
+
 type SectionType = "tipos-negocio" | "plantillas-menu" | "planes" | "negocios" | "jerga" | "system-prompt" | "datos-conocimiento" | "delivery-prompt" | "productos-restringidos" | "paises" | "zip-alert-template" | "integraciones" | "solicitudes" | "seguridad" | "facturacion" | "asistente-pagina" | "salud" | "ingresos" | "privacidad" | "inicio" | "puesta-en-marcha";
 
 const tiposNegocioLocal = [
@@ -319,6 +326,7 @@ export default function PlatformAdminPage() {
     diaCorte: 28,
     diasGracia: 6,
     paisId: null as number | null,
+    cortesiaMotivo: "",
   });
   
   const [editNegocio, setEditNegocio] = useState<{
@@ -337,6 +345,10 @@ export default function PlatformAdminPage() {
     fechaVencimiento: string | null;
     estadoSuscripcion: string;
     cortesia: boolean;
+    cortesiaMotivo: string;
+    cortesiaRevision: string | null;
+    cortesiaPor: string | null;
+    cortesiaDesde: string | null;
     paisId: number | null;
     codigoPostal: string | null;
   } | null>(null);
@@ -401,16 +413,28 @@ export default function PlatformAdminPage() {
 
   const createNegocioMutation = useMutation({
     mutationFn: async (data: typeof newNegocio) => {
+      // planId 0 = Cortesía: se crea con el primer plan y enseguida se marca Cortesía con su motivo.
+      const esCortesia = data.planId === 0;
+      const { cortesiaMotivo, ...resto } = data;
+      if (esCortesia && !cortesiaMotivo) throw new Error("Para dar Cortesía indica el motivo");
       const res = await fetch("/api/colmados", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...data, estado: "activo" }),
+        body: JSON.stringify({ ...resto, planId: esCortesia ? (planes?.[0]?.id ?? 1) : resto.planId, estado: "activo" }),
       });
       if (!res.ok) {
         const error = await res.json();
         throw new Error(error.error || "Error al crear negocio");
       }
       const newColmado = await res.json();
+      if (esCortesia && newColmado.id) {
+        const r2 = await fetch(`/api/colmados/${newColmado.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ cortesia: true, cortesiaMotivo }),
+        });
+        if (!r2.ok) throw new Error("El negocio se creó, pero no se pudo dar la Cortesía. Edítalo y vuelve a intentar.");
+      }
       if (createLogoFile && newColmado.id) {
         const formData = new FormData();
         formData.append('logo', await prepararLogo(createLogoFile));
@@ -425,7 +449,7 @@ export default function PlatformAdminPage() {
       queryClient.invalidateQueries({ queryKey: ["admin-colmados"] });
       queryClient.invalidateQueries({ queryKey: ["platform-stats"] });
       setShowCreateDialog(false);
-      setNewNegocio({ nombre: "", whatsappNumero: "", direccion: "", ciudad: "", provincia: "", codigoPostal: "", tipoNegocio: "colmado", impuesto: "0", planId: 1, diaCorte: 28, diasGracia: 6, paisId: null });
+      setNewNegocio({ nombre: "", whatsappNumero: "", direccion: "", ciudad: "", provincia: "", codigoPostal: "", tipoNegocio: "colmado", impuesto: "0", planId: 1, diaCorte: 28, diasGracia: 6, paisId: null, cortesiaMotivo: "" });
       setCreateLogoFile(null);
       setCreateLogoPreview(null);
       toast({ title: "Negocio creado exitosamente" });
@@ -456,6 +480,7 @@ export default function PlatformAdminPage() {
           diasGracia: data.diasGracia,
           fechaVencimiento: data.fechaVencimiento,
           cortesia: data.cortesia,
+          ...(data.cortesia ? { cortesiaMotivo: data.cortesiaMotivo || undefined, cortesiaRevision: data.cortesiaRevision } : {}),
           paisId: data.paisId,
           codigoPostal: data.codigoPostal || null,
         }),
@@ -1368,6 +1393,10 @@ export default function PlatformAdminPage() {
       fechaVencimiento: negocio.fechaVencimiento ? new Date(negocio.fechaVencimiento).toISOString().split('T')[0] : null,
       estadoSuscripcion: negocio.estadoSuscripcion || "activa",
       cortesia: !!negocio.cortesia,
+      cortesiaMotivo: negocio.cortesiaMotivo || "",
+      cortesiaRevision: negocio.cortesiaRevision ? new Date(negocio.cortesiaRevision).toISOString().split("T")[0] : null,
+      cortesiaPor: negocio.cortesiaPor ?? null,
+      cortesiaDesde: negocio.cortesiaDesde ?? null,
       paisId: negocio.paisId ?? null,
       codigoPostal: negocio.codigoPostal ?? null,
     });
@@ -1547,6 +1576,31 @@ export default function PlatformAdminPage() {
           Nuevo Plan
         </Button>
       </div>
+
+      <Card className="bg-white border-0 shadow-sm border-l-4 border-l-emerald-500" data-testid="card-plan-cortesia">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base"><Crown className="w-5 h-5 text-emerald-600" />Cortesía · todo incluido, sin cobro</CardTitle>
+          <p className="text-sm text-slate-500">Todas las funciones (también las que se agreguen), sin límite de pedidos y sin vencer. Se da desde Negocios, al crear o editar, con un motivo.</p>
+        </CardHeader>
+        <CardContent>
+          {(negocios ?? []).filter((n: any) => n.cortesia).length === 0 ? (
+            <p className="text-sm text-slate-500" data-testid="cortesia-vacia">Ningún negocio tiene Cortesía.</p>
+          ) : (
+            <ul className="divide-y text-sm" data-testid="lista-cortesia">
+              {(negocios ?? []).filter((n: any) => n.cortesia).map((n: any) => (
+                <li key={n.id} className="py-2 flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-medium text-slate-800">{n.nombre}</span>
+                  <span className="text-xs text-slate-500">
+                    {nombreMotivo(n.cortesiaMotivo) || "Sin motivo"}
+                    {n.cortesiaDesde ? ` · desde ${new Date(n.cortesiaDesde).toLocaleDateString("es-DO")}` : ""}
+                    {n.cortesiaRevision ? ` · revisar el ${new Date(n.cortesiaRevision).toLocaleDateString("es-DO")}` : ""}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {planes?.map((plan) => (
@@ -1943,7 +1997,7 @@ export default function PlatformAdminPage() {
                               : "bg-red-100 text-red-700"
                           }
                         >
-                          {negocio.cortesia ? "Cortesía" : negocio.estadoSuscripcion === "activa" ? "Activo" : negocio.estadoSuscripcion === "en_gracia" ? "En gracia" : "Modo limitado"}
+                          {negocio.cortesia ? `Cortesía${negocio.cortesiaMotivo ? ` · ${nombreMotivo(negocio.cortesiaMotivo)}` : ""}` : negocio.estadoSuscripcion === "activa" ? "Activo" : negocio.estadoSuscripcion === "en_gracia" ? "En gracia" : "Modo limitado"}
                         </Badge>
                         )}
                         {plan && (
@@ -3900,7 +3954,25 @@ export default function PlatformAdminPage() {
                       {plan.nombre} - {parseFloat(plan.precioMensual) === 0 ? "Gratis" : `${precioPlan(plan.precioMensual, plan.moneda)}/mes`}
                     </option>
                   ))}
+                  <option value={0}>Cortesía (todo activado, sin cobro)</option>
                 </select>
+                {newNegocio.planId === 0 && (
+                  <div className="space-y-1" data-testid="nuevo-negocio-cortesia">
+                    <Label htmlFor="new-cortesia-motivo">Motivo de la Cortesía</Label>
+                    <select
+                      id="new-cortesia-motivo"
+                      value={newNegocio.cortesiaMotivo}
+                      onChange={(e) => setNewNegocio({ ...newNegocio, cortesiaMotivo: e.target.value })}
+                      className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                      required
+                      data-testid="select-new-negocio-cortesia-motivo"
+                    >
+                      <option value="">Elige un motivo</option>
+                      {MOTIVOS_CORTESIA.map(([k, t]) => <option key={k} value={k}>{t}</option>)}
+                    </select>
+                    <p className="text-xs text-slate-500">Todas las funciones, sin cobro y sin vencer.</p>
+                  </div>
+                )}
               </div>
               <div className="space-y-2">
                 <Label htmlFor="diaCorte">Día de Corte (1-28)</Label>
@@ -3999,7 +4071,7 @@ export default function PlatformAdminPage() {
                 variant="outline"
                 onClick={() => {
                   setShowCreateDialog(false);
-                  setNewNegocio({ nombre: "", whatsappNumero: "", direccion: "", ciudad: "", provincia: "", codigoPostal: "", tipoNegocio: "colmado", impuesto: "0", planId: 1, diaCorte: 28, diasGracia: 6, paisId: null });
+                  setNewNegocio({ nombre: "", whatsappNumero: "", direccion: "", ciudad: "", provincia: "", codigoPostal: "", tipoNegocio: "colmado", impuesto: "0", planId: 1, diaCorte: 28, diasGracia: 6, paisId: null, cortesiaMotivo: "" });
                   setCreateLogoFile(null);
                   setCreateLogoPreview(null);
                 }}
@@ -4218,6 +4290,37 @@ export default function PlatformAdminPage() {
                   />
                   <span className="text-sm"><b>Cortesía</b>: todo incluido, sin límites y sin vencer. No se le cobra. Al quitarla vuelve a su plan y su fecha.</span>
                 </label>
+                {editNegocio.cortesia && (
+                  <div className="col-span-2 grid grid-cols-2 gap-3 rounded-lg border border-emerald-200 bg-emerald-50/50 p-3" data-testid="edit-negocio-cortesia-detalle">
+                    <div className="space-y-1">
+                      <Label htmlFor="edit-cortesia-motivo">Motivo</Label>
+                      <select
+                        id="edit-cortesia-motivo"
+                        value={editNegocio.cortesiaMotivo}
+                        onChange={(e) => setEditNegocio({ ...editNegocio, cortesiaMotivo: e.target.value })}
+                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                        data-testid="select-edit-negocio-cortesia-motivo"
+                      >
+                        <option value="">Elige un motivo</option>
+                        {MOTIVOS_CORTESIA.map(([k, t]) => <option key={k} value={k}>{t}</option>)}
+                      </select>
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="edit-cortesia-revision">Revisar el</Label>
+                      <Input
+                        id="edit-cortesia-revision"
+                        type="date"
+                        value={editNegocio.cortesiaRevision || ""}
+                        onChange={(e) => setEditNegocio({ ...editNegocio, cortesiaRevision: e.target.value || null })}
+                        data-testid="input-edit-negocio-cortesia-revision"
+                      />
+                    </div>
+                    <p className="col-span-2 text-xs text-slate-600">
+                      La fecha de revisión es solo un aviso en Inicio; no quita la Cortesía.
+                      {editNegocio.cortesiaPor && editNegocio.cortesiaDesde && ` Otorgada por ${editNegocio.cortesiaPor} el ${new Date(editNegocio.cortesiaDesde).toLocaleDateString("es-DO")}.`}
+                    </p>
+                  </div>
+                )}
                 {paises.length > 0 && (
                   <div className="col-span-2 space-y-2">
                     <Label htmlFor="edit-paisId" className="flex items-center gap-1">

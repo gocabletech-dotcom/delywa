@@ -265,6 +265,12 @@ export const colmados = sqliteTable("colmados", {
   negocioPrincipalId: integer("negocio_principal_id"),
   /** Cortesía: la plataforma le da todo sin cobrar ni vencer. */
   cortesia: integer("cortesia", { mode: "boolean" }).notNull().default(false),
+  /** Por qué se le dio Cortesía (demo, socio, piloto, regalo, otro), quién la dio y cuándo. */
+  cortesiaMotivo: text("cortesia_motivo"),
+  cortesiaPor: text("cortesia_por"),
+  cortesiaDesde: integer("cortesia_desde", { mode: "timestamp_ms" }),
+  /** Fecha para volver a mirar si sigue en Cortesía. Es un aviso: no la quita ni la vence. */
+  cortesiaRevision: integer("cortesia_revision", { mode: "timestamp_ms" }),
 }, (t) => [
   index("colmados_negocio_principal_idx").on(t.negocioPrincipalId),
   index("colmados_owner_idx").on(t.ownerUserId),

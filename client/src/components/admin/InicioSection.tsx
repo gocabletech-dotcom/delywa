@@ -7,6 +7,7 @@ import { pedirJSON } from "./IntegracionesSection";
 
 type Resumen = {
   negocios: Record<string, number>;
+  cortesia?: { total: number; porRevisar: number };
   pedidos: { ultimas24h: number; ultimos7d: number; vendido7d: number };
   sinPedidos14d: Array<{ id: number }>;
   porVencerSinTarjeta?: Array<{ id: number }>;
@@ -60,6 +61,7 @@ export function InicioSection({ onIr }: { onIr: (seccion: string) => void }) {
         <Cifra valor={enRevision} texto="solicitudes en revisión" tono={enRevision ? "amber" : "slate"} onClick={() => onIr("solicitudes")} />
         <Cifra valor={porVencer} texto="por vencer sin tarjeta" tono={porVencer ? "amber" : "slate"} onClick={() => onIr("salud")} />
         <Cifra valor={sinPedidos} texto="activos sin pedidos en 14 días" onClick={() => onIr("salud")} />
+        <Cifra valor={data.cortesia?.total ?? 0} texto={data.cortesia?.porRevisar ? `en Cortesía (${data.cortesia.porRevisar} por revisar)` : "negocios en Cortesía"} tono={data.cortesia?.porRevisar ? "amber" : "slate"} onClick={() => onIr("negocios")} />
         <Cifra valor={data.pedidos.ultimas24h} texto="pedidos en 24 horas" tono="emerald" />
         <Cifra valor={data.pedidos.ultimos7d} texto="pedidos en 7 días" />
         <Cifra valor={`RD$${data.pedidos.vendido7d.toLocaleString("es-DO")}`} texto="entregado en 7 días" />

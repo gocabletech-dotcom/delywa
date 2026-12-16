@@ -73,11 +73,16 @@ saludRoutes.get("/api/admin/salud", async (c) => {
   if (nActivos >= COLMADOS_PARA_PAGO) avisos.push(`Hay ${nActivos} negocios activos: con este número el cupo gratis de IA se acaba temprano. Considera Workers de pago (US$5 al mes).`);
   const vencen = await porVencerSinTarjeta(db);
   if (vencen.length) avisos.push(`${vencen.length} negocio(s) vencen en 3 días o menos sin tarjeta. Llámalos (lista abajo).`);
+  const filasCortesia = await db.select({ id: colmados.id, revision: colmados.cortesiaRevision }).from(colmados)
+    .where(and(eq(colmados.cortesia, true), isNull(colmados.negocioPrincipalId)));
+  const cortesiaPorRevisar = filasCortesia.filter((f) => f.revision && new Date(f.revision).getTime() <= ahora).length;
+  if (cortesiaPorRevisar) avisos.push(`${cortesiaPorRevisar} negocio(s) en Cortesía llegaron a su fecha de revisión. Decide si siguen o pasan a un plan.`);
   const pendientes = contar(negocios).pendiente_revision ?? 0;
   if (pendientes) avisos.push(`${pendientes} negocio(s) esperando aprobación en Solicitudes.`);
 
   return c.json({
     negocios: contar(negocios),
+    cortesia: { total: filasCortesia.length, porRevisar: cortesiaPorRevisar },
     pedidos: { ultimas24h: Number(pedidos24[0]?.n ?? 0), porEstado24h: contar(porEstado), ultimos7d: Number(pedidos7[0]?.n ?? 0), vendido7d: Math.round(Number(pedidos7[0]?.total ?? 0)) },
     masPedidos7d: porColmado7.map((p) => ({ ...p, n: Number(p.n) })),
     sinPedidos14d: sinPedidos,

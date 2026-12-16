@@ -125,7 +125,7 @@ describe("modo limitado", () => {
 
 describe("cortesía", () => {
   it("la plataforma la pone: todo incluido, activa y sin vencer", async () => {
-    const r = await admin.request("PATCH", `/api/colmados/${negocio.id}`, { cortesia: true });
+    const r = await admin.request("PATCH", `/api/colmados/${negocio.id}`, { cortesia: true, cortesiaMotivo: "regalo" });
     expect(r.status).toBe(200);
     expect(await estadoDe(negocio.id)).toBe("activa");
     await revisarPlanes(t.env, t.db);
