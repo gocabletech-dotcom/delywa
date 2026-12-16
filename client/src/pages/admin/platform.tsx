@@ -507,6 +507,26 @@ export default function PlatformAdminPage() {
     },
   });
 
+  // Dar o quitar Cortesía desde Planes, sin abrir el negocio.
+  const [darCortesia, setDarCortesia] = useState<{ negocioId: string; motivo: string }>({ negocioId: "", motivo: "" });
+  const cortesiaMutation = useMutation({
+    mutationFn: async ({ id, cortesia, motivo }: { id: number; cortesia: boolean; motivo?: string }) => {
+      const res = await fetch(`/api/colmados/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(cortesia ? { cortesia: true, cortesiaMotivo: motivo } : { cortesia: false }),
+      });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "No se pudo cambiar la Cortesía");
+      return res.json();
+    },
+    onSuccess: (_r, v) => {
+      queryClient.invalidateQueries({ queryKey: ["admin-colmados"] });
+      setDarCortesia({ negocioId: "", motivo: "" });
+      toast({ title: v.cortesia ? "Cortesía dada" : "Cortesía quitada", description: v.cortesia ? "Ya tiene todo incluido y no vence." : "Vuelve a su plan y su fecha." });
+    },
+    onError: (error: Error) => toast({ title: "Error", description: error.message, variant: "destructive" }),
+  });
+
   const deleteNegocioMutation = useMutation({
     mutationFn: async (negocioId: number) => {
       const res = await fetch(`/api/colmados/${negocioId}`, {
@@ -1580,12 +1600,41 @@ export default function PlatformAdminPage() {
         </Button>
       </div>
 
+      {planes && !planes.some((p) => p.esTrial && p.activo) && (
+        <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900" data-testid="aviso-sin-plan-prueba">
+          <b>Ningún plan está marcado como «Plan de prueba gratis».</b> Los negocios nuevos no reciben sus días gratis con todo incluido, y el plan Gratis aparece en «Mi plan» como si se pudiera comprar. Edita el plan Gratis y activa «Plan de prueba gratis».
+        </div>
+      )}
+
       <Card className="bg-white border-0 shadow-sm border-l-4 border-l-emerald-500" data-testid="card-plan-cortesia">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base"><Crown className="w-5 h-5 text-emerald-600" />Cortesía · todo incluido, sin cobro</CardTitle>
-          <p className="text-sm text-slate-500">Todas las funciones (también las que se agreguen), sin límite de pedidos y sin vencer. Se da desde Negocios, al crear o editar, con un motivo.</p>
+          <p className="text-sm text-slate-500">Todas las funciones (también las que se agreguen), sin límite de pedidos y sin vencer. Se da aquí o desde Negocios (al crear o editar, en «Plan de Suscripción»), con un motivo.</p>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-4">
+          <div className="flex flex-wrap items-end gap-2" data-testid="form-dar-cortesia">
+            <div className="space-y-1 min-w-[12rem] flex-1">
+              <Label htmlFor="dar-cortesia-negocio">Negocio</Label>
+              <select id="dar-cortesia-negocio" value={darCortesia.negocioId} onChange={(e) => setDarCortesia((d) => ({ ...d, negocioId: e.target.value }))}
+                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" data-testid="select-dar-cortesia-negocio">
+                <option value="">Elige un negocio</option>
+                {(negocios ?? []).filter((n: any) => !n.cortesia && !n.negocioPrincipalId).map((n: any) => <option key={n.id} value={n.id}>{n.nombre}</option>)}
+              </select>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="dar-cortesia-motivo">Motivo</Label>
+              <select id="dar-cortesia-motivo" value={darCortesia.motivo} onChange={(e) => setDarCortesia((d) => ({ ...d, motivo: e.target.value }))}
+                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" data-testid="select-dar-cortesia-motivo">
+                <option value="">Elige un motivo</option>
+                {MOTIVOS_CORTESIA.map(([k, t]) => <option key={k} value={k}>{t}</option>)}
+              </select>
+            </div>
+            <Button className="bg-emerald-600 hover:bg-emerald-700" data-testid="button-dar-cortesia"
+              disabled={!darCortesia.negocioId || !darCortesia.motivo || cortesiaMutation.isPending}
+              onClick={() => cortesiaMutation.mutate({ id: Number(darCortesia.negocioId), cortesia: true, motivo: darCortesia.motivo })}>
+              <Crown className="w-4 h-4 mr-2" />Dar Cortesía
+            </Button>
+          </div>
           {(negocios ?? []).filter((n: any) => n.cortesia).length === 0 ? (
             <p className="text-sm text-slate-500" data-testid="cortesia-vacia">Ningún negocio tiene Cortesía.</p>
           ) : (
@@ -1593,10 +1642,15 @@ export default function PlatformAdminPage() {
               {(negocios ?? []).filter((n: any) => n.cortesia).map((n: any) => (
                 <li key={n.id} className="py-2 flex flex-wrap items-center justify-between gap-2">
                   <span className="font-medium text-slate-800">{n.nombre}</span>
-                  <span className="text-xs text-slate-500">
-                    {nombreMotivo(n.cortesiaMotivo) || "Sin motivo"}
-                    {n.cortesiaDesde ? ` · desde ${new Date(n.cortesiaDesde).toLocaleDateString("es-DO")}` : ""}
-                    {n.cortesiaRevision ? ` · revisar el ${new Date(n.cortesiaRevision).toLocaleDateString("es-DO")}` : ""}
+                  <span className="flex items-center gap-3 text-xs text-slate-500">
+                    <span>
+                      {nombreMotivo(n.cortesiaMotivo) || "Sin motivo"}
+                      {n.cortesiaDesde ? ` · desde ${new Date(n.cortesiaDesde).toLocaleDateString("es-DO")}` : ""}
+                      {n.cortesiaRevision ? ` · revisar el ${new Date(n.cortesiaRevision).toLocaleDateString("es-DO")}` : ""}
+                    </span>
+                    <button type="button" className="text-red-600 underline disabled:opacity-50" disabled={cortesiaMutation.isPending}
+                      onClick={() => { if (window.confirm(`¿Quitarle la Cortesía a ${n.nombre}? Vuelve a su plan y su fecha de vencimiento.`)) cortesiaMutation.mutate({ id: n.id, cortesia: false }); }}
+                      data-testid={`button-quitar-cortesia-${n.id}`}>Quitar</button>
                   </span>
                 </li>
               ))}
@@ -1613,6 +1667,14 @@ export default function PlatformAdminPage() {
                 <div>
                   <h3 className="font-semibold text-slate-800">{plan.nombre}</h3>
                   <p className="text-xs text-slate-400">slug: {plan.slug}</p>
+                  {(() => {
+                    const enPlan = (negocios ?? []).filter((n: any) => n.planId === plan.id && !n.cortesia && !n.negocioPrincipalId);
+                    return (
+                      <p className="text-xs text-slate-600 mt-1" data-testid={`text-plan-negocios-${plan.id}`} title={enPlan.map((n: any) => n.nombre).join(", ")}>
+                        {enPlan.length === 0 ? "Ningún negocio en este plan" : `${enPlan.length} ${enPlan.length === 1 ? "negocio" : "negocios"}: ${enPlan.slice(0, 3).map((n: any) => n.nombre).join(", ")}${enPlan.length > 3 ? "…" : ""}`}
+                      </p>
+                    );
+                  })()}
                 </div>
                 <Badge variant={plan.activo ? "default" : "secondary"} className={plan.esTrial ? "bg-blue-100 text-blue-700" : plan.activo ? "bg-emerald-100 text-emerald-700" : ""}>
                   {plan.esTrial ? "Gratis (prueba)" : plan.activo ? "Activo" : "Inactivo"}
@@ -1786,7 +1848,7 @@ export default function PlatformAdminPage() {
                   onCheckedChange={(checked) => setEditPlanFormData((f) => ({ ...f, esTrial: checked }))}
                   data-testid="switch-edit-plan-trial"
                 />
-                <Label>Es Trial</Label>
+                <Label title="El plan con el que empieza cada negocio nuevo: todo incluido por los días que dure, sin tarjeta. Solo uno debe estar marcado.">Plan de prueba gratis (con el que empiezan los negocios nuevos)</Label>
               </div>
               <div className="flex items-center gap-2">
                 <Switch
@@ -4145,18 +4207,32 @@ export default function PlatformAdminPage() {
                   </Label>
                   <select
                     id="edit-planId"
-                    value={editNegocio.planId}
-                    onChange={(e) => setEditNegocio({ ...editNegocio, planId: parseInt(e.target.value) })}
+                    value={editNegocio.cortesia ? "cortesia" : String(editNegocio.planId)}
+                    onChange={(e) => {
+                      // Cortesía no es un plan aparte: se marca encima del plan que tiene, y al quitarla vuelve a él.
+                      if (e.target.value === "cortesia") { setEditNegocio({ ...editNegocio, cortesia: true }); return; }
+                      const planId = parseInt(e.target.value);
+                      const plan = planes?.find((p) => p.id === planId);
+                      // Al darle un plan, empieza hoy: vence en los días que dura ese plan (se puede cambiar abajo).
+                      const vence = plan ? new Date(Date.now() + (plan.duracionDias || 30) * 86_400_000).toISOString().split("T")[0] : editNegocio.fechaVencimiento;
+                      setEditNegocio({ ...editNegocio, cortesia: false, planId, fechaVencimiento: vence });
+                    }}
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     required
                     data-testid="select-edit-negocio-plan"
                   >
+                    <option value="cortesia">Cortesía — todo incluido, sin cobro y sin vencer</option>
                     {planes?.map((plan) => (
                       <option key={plan.id} value={plan.id}>
                         {plan.nombre} - {parseFloat(plan.precioMensual) === 0 ? "Gratis" : `${precioPlan(plan.precioMensual, plan.moneda)}/mes`}
                       </option>
                     ))}
                   </select>
+                  <p className="text-xs text-slate-500" data-testid="text-edit-negocio-plan-ayuda">
+                    {editNegocio.cortesia
+                      ? "Con Cortesía tiene todo y no vence. Si luego eliges un plan, la Cortesía se quita."
+                      : "Al elegir un plan, empieza hoy y la fecha de vencimiento se pone sola según los días del plan. Puedes cambiarla abajo."}
+                  </p>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="edit-diaCorte">Día de Corte (1-28)</Label>
@@ -4199,16 +4275,6 @@ export default function PlatformAdminPage() {
                   </p>
                   <p className="text-xs text-slate-500">Se calcula solo con la fecha de vencimiento.</p>
                 </div>
-                <label className="col-span-2 flex items-start gap-2 rounded-lg border p-3 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    className="mt-1 h-4 w-4"
-                    checked={editNegocio.cortesia}
-                    onChange={(e) => setEditNegocio({ ...editNegocio, cortesia: e.target.checked })}
-                    data-testid="check-edit-negocio-cortesia"
-                  />
-                  <span className="text-sm"><b>Cortesía</b>: todo incluido, sin límites y sin vencer. No se le cobra. Al quitarla vuelve a su plan y su fecha.</span>
-                </label>
                 {editNegocio.cortesia && (
                   <div className="col-span-2 grid grid-cols-2 gap-3 rounded-lg border border-emerald-200 bg-emerald-50/50 p-3" data-testid="edit-negocio-cortesia-detalle">
                     <div className="space-y-1">

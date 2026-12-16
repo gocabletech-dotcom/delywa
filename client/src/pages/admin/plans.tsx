@@ -568,7 +568,7 @@ function PlanForm({
               onCheckedChange={(checked) => setFormData((f) => ({ ...f, esTrial: checked }))}
               data-testid="switch-plan-trial"
             />
-            <Label>Es Trial</Label>
+            <Label>Plan de prueba gratis (con el que empiezan los negocios nuevos)</Label>
           </div>
           <div className="flex items-center gap-2">
             <Switch

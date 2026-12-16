@@ -41,7 +41,8 @@ export default function MiPlan({ colmadoId }: { colmadoId: number | null | undef
 
   if (isLoading || !data) return <p className="text-slate-500 p-4">Cargando tu plan…</p>;
   const actual = data.plan;
-  const pagados = data.planes.filter((p) => !p.esTrial);
+  // Solo los que se pueden comprar: ni el de prueba ni uno a precio 0 (aunque lo hayan desmarcado como prueba).
+  const pagados = data.planes.filter((p) => !p.esTrial && Number(p.precioMensual) > 0);
   const pago = data.pago;
   const sus = pago?.suscripcion ?? null;
   const pagaConStripe = !!sus && (sus.estado === "activa" || sus.estado === "atrasada");

@@ -18,7 +18,7 @@ import {
 import {
   canUserAccessColmado, createUser, getAccessibleColmadoIds, getUserByEmail, getUserById, olvidarAcceso, toPublicUser, updateUserRole,
 } from "../storage/users";
-import { createOrUpdateMetodosPago, getAllPlanes, getMetodosPago, getPlatformStats } from "../storage/catalogos";
+import { createOrUpdateMetodosPago, getAllPlanes, getMetodosPago, getPlan, getPlatformStats } from "../storage/catalogos";
 
 const TIPOS_SIN_MENU = ["colmado", "colmadon"];
 const ESTADOS_NEGOCIO = ["activo", "inactivo", "suspendido", "pendiente_revision", "rechazado"];
@@ -257,6 +257,21 @@ negocioRoutes.patch("/api/colmados/:id", requireAuth, async (c) => {
       if ("error" in r) return c.json({ error: r.error }, 400);
       Object.assign(updateData, r.datos);
       if (body.cortesia !== undefined) c.set("bitacoraDetalle", `cortesia=${body.cortesia === true ? "si" : "no"}${body.cortesiaMotivo ? ` motivo=${String(body.cortesiaMotivo)}` : ""}`);
+    }
+  }
+  // La plataforma le cambia el plan a un negocio y la fecha que queda ya pasó (o no hay): empieza hoy y
+  // dura lo que dura ese plan. Si no, seguiría en modo limitado aunque se le haya dado el plan nuevo.
+  // Guardar sin cambiar de plan no le alarga nada.
+  if (esAdmin && typeof updateData.planId === "number" && updateData.cortesia !== true) {
+    const actual = await getColmado(db, id);
+    const plan = await getPlan(db, updateData.planId);
+    if (!plan) return c.json({ error: "Ese plan no existe" }, 400);
+    const vence = updateData.fechaVencimiento !== undefined ? updateData.fechaVencimiento as Date | null : actual?.fechaVencimiento ?? null;
+    const cambio = actual && actual.planId !== updateData.planId;
+    if (cambio && (!vence || new Date(vence).getTime() <= Date.now())) {
+      const hoy = new Date();
+      updateData.fechaInicioPlan = hoy;
+      updateData.fechaVencimiento = new Date(hoy.getTime() + (plan.duracionDias || 30) * 86_400_000);
     }
   }
   for (const key of ["fechaInicioPlan", "fechaVencimiento"] as const) {
