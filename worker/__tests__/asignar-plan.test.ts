@@ -69,5 +69,16 @@ describe("asignar plan desde Plataforma", () => {
     expect(c.cortesia).toBe(true);
     expect(c.planId).toBe(gratis.id);
     expect(c.estadoSuscripcion).toBe("activa");
+    // Con la fecha vieja todavía guardada, el panel no debe decir «Tu plan ha expirado».
+    const sus = await admin.request("GET", `/api/colmados/${vencido.id}/suscripcion`);
+    expect(sus.json).toMatchObject({ expirado: false, proximoAVencer: false, estadoSuscripcion: "activa" });
+    expect(sus.json.vigente.cortesia).toBe(true);
+  });
+
+  it("el número de WhatsApp se guarda solo con dígitos y se valida", async () => {
+    expect((await admin.request("PATCH", `/api/colmados/${vencido.id}`, { whatsappNumero: "+1 (878) 867-7087" })).status).toBe(200);
+    const [c] = await t.db.select().from(colmados).where(eq(colmados.id, vencido.id));
+    expect(c.whatsappNumero).toBe("18788677087");
+    expect((await admin.request("PATCH", `/api/colmados/${vencido.id}`, { whatsappNumero: "123" })).status).toBe(400);
   });
 });

@@ -196,6 +196,12 @@ negocioRoutes.patch("/api/colmados/:id", requireAuth, async (c) => {
     "tipoNegocio", "whatsappNumero",
   ] as const;
   for (const key of texto) if (body[key] !== undefined) updateData[key] = body[key];
+  if (updateData.whatsappNumero !== undefined) {
+    // Solo dígitos, con el código del país (ej. 18095551234). Un número mal escrito rompe los avisos y wa.me.
+    const n = String(updateData.whatsappNumero ?? "").replace(/\D/g, "");
+    if (n.length < 8 || n.length > 15) return c.json({ error: "El número de WhatsApp debe tener entre 8 y 15 dígitos, con el código del país" }, 400);
+    updateData.whatsappNumero = n;
+  }
   for (const key of ["latitud", "longitud"] as const) {
     if (body[key] !== undefined) updateData[key] = body[key] === null || body[key] === "" ? null : String(body[key]);
   }

@@ -80,6 +80,10 @@ whatsappRoutes.post("/api/whatsapp/oauth/callback", requireAuth, async (c) => {
   const yo = await http.fetch(graphUrl("me?fields=id"), { headers: { Authorization: `Bearer ${accessToken}` } }).catch(() => null);
   const metaUsuarioId = String(((await yo?.json().catch(() => null)) as any)?.id ?? "");
   await updateColmadoWhatsappConfig(r.db, r.colmado.id, phoneNumberId, accessToken);
+  // El número del negocio en Delywa pasa a ser el que se conectó (Meta lo da como display_phone_number).
+  const datosNumero = await http.fetch(graphUrl(`${phoneNumberId}?fields=display_phone_number`), { headers: { Authorization: `Bearer ${accessToken}` } }).catch(() => null);
+  const mostrado = soloDigitos(String(((await datosNumero?.json().catch(() => null)) as any)?.display_phone_number ?? ""));
+  if (mostrado.length >= 8 && mostrado.length <= 15) await r.db.update(colmados).set({ whatsappNumero: mostrado }).where(eq(colmados.id, r.colmado.id));
   if (/^\d{5,30}$/.test(metaUsuarioId)) await r.db.update(colmados).set({ metaUsuarioId }).where(eq(colmados.id, r.colmado.id));
 
   // Lo que Meta pide después del registro integrado (Tech Provider): que la app reciba los avisos de esa

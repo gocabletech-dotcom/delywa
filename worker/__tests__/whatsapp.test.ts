@@ -109,11 +109,13 @@ describe("Meta Cloud API", () => {
     expect(llamadas.some((l) => l.url === graphUrl("999000/subscribed_apps") && l.init?.method === "POST")).toBe(true);
 
     // Con PIN: registra el número en la Cloud API.
-    simular({ "oauth/access_token": { body: { access_token: "token-del-negocio" } }, "/phone_numbers": { body: { data: [{ id: "555000111" }] } }, "me?fields=id": { body: { id: "10203040506070" } }, "/subscribed_apps": { body: { success: true } }, "/register": { body: { success: true } } });
+    simular({ "oauth/access_token": { body: { access_token: "token-del-negocio" } }, "/phone_numbers": { body: { data: [{ id: "555000111" }] } }, "me?fields=id": { body: { id: "10203040506070" } }, "/subscribed_apps": { body: { success: true } }, "/register": { body: { success: true } }, "555000111?fields=display_phone_number": { body: { display_phone_number: "+1 878-867-7087" } } });
     const conPin = await dueno.request("POST", "/api/whatsapp/oauth/callback", { ...datos, pin: "123456" });
     expect(conPin.json).toMatchObject({ success: true, avisos: [] });
     const registro = llamadas.find((l) => l.url === graphUrl("555000111/register"))!;
     expect(JSON.parse(String(registro.init!.body))).toEqual({ messaging_product: "whatsapp", pin: "123456" });
+    // El número del negocio pasa a ser el que se conectó.
+    expect((await negocioActual()).whatsappNumero).toBe("18788677087");
 
     // Meta rechaza el registro: queda conectado y explica qué pasó.
     simular({ "oauth/access_token": { body: { access_token: "token-del-negocio" } }, "/phone_numbers": { body: { data: [{ id: "555000111" }] } }, "me?fields=id": { body: { id: "1" } }, "/subscribed_apps": { body: { success: true } }, "/register": { status: 400, body: { error: { message: "Two step verification PIN mismatch" } } } });

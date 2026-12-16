@@ -162,6 +162,7 @@ export default function SettingsPage() {
     provincia: "",
     codigoPostal: "",
     encargadoNombre: "",
+    whatsappNumero: "",
     telefonoAlternativo: "",
     latitud: "",
     longitud: "",
@@ -206,6 +207,7 @@ export default function SettingsPage() {
   });
 
   const colmadoId = roleData?.colmadoId;
+  const puedeCambiarNumero = roleData?.role === "colmado_owner" || roleData?.role === "platform_admin";
 
   const { data: contextoSucursal } = useQuery<{ sucursales: Array<{ id: number; nombre: string }>; sucursalActivaId: number }>({
     queryKey: ["sucursales"],
@@ -338,6 +340,7 @@ export default function SettingsPage() {
         provincia: colmado.provincia || "",
         codigoPostal: colmado.codigoPostal || "",
         encargadoNombre: colmado.encargadoNombre || "",
+        whatsappNumero: colmado.whatsappNumero || "",
         telefonoAlternativo: colmado.telefonoAlternativo || "",
         latitud: colmado.latitud || "",
         longitud: colmado.longitud || "",
@@ -401,8 +404,12 @@ export default function SettingsPage() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    // El número de WhatsApp solo lo cambian el dueño y la plataforma (el servidor lo ignora para el resto).
+    const { whatsappNumero, ...resto } = formData;
+    const numero = whatsappNumero.replace(/[^\d+]/g, "");
     const payload = {
-      ...formData,
+      ...resto,
+      ...(puedeCambiarNumero && numero && numero !== (colmado?.whatsappNumero || "") ? { whatsappNumero: numero } : {}),
       paisId: formData.paisId === "" || formData.paisId === undefined ? undefined : formData.paisId,
     };
     updateMutation.mutate(payload);
@@ -765,13 +772,18 @@ export default function SettingsPage() {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label>Número de WhatsApp (no editable)</Label>
+                  <Label htmlFor="whatsappNumero">Número de WhatsApp del negocio{puedeCambiarNumero ? "" : " (solo lo cambia el dueño)"}</Label>
                   <Input
-                    value={colmado?.whatsappNumero || ""}
-                    disabled
-                    className="bg-gray-100"
-                    data-testid="input-whatsapp-readonly"
+                    id="whatsappNumero"
+                    value={formData.whatsappNumero}
+                    onChange={(e) => handleInputChange("whatsappNumero", e.target.value)}
+                    disabled={!puedeCambiarNumero}
+                    inputMode="tel"
+                    placeholder="18095551234"
+                    className={puedeCambiarNumero ? "" : "bg-gray-100"}
+                    data-testid="input-whatsapp-numero"
                   />
+                  {puedeCambiarNumero && <p className="text-xs text-gray-500">Con el código del país, por ejemplo 18095551234. Si conectas WhatsApp con Facebook, se pone solo.</p>}
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="telefonoAlternativo">Teléfono Alternativo</Label>

@@ -151,9 +151,10 @@ catalogoRoutes.get("/api/colmados/:colmadoId/suscripcion", requireAuth, requireB
     vigente: vigente ? { nombre: vigente.nombre, funciones: vigente.funciones, todo: vigente.todo, cortesia: vigente.cortesia } : null,
     planes: disponibles,
     diasRestantes,
-    proximoAVencer: fechaFin ? diasRestantes <= 5 && diasRestantes > 0 : false,
-    expirado: fechaFin ? diasRestantes <= 0 : false,
-    estadoSuscripcion: colmado.estadoSuscripcion || "activa",
+    // Con Cortesía (del negocio o de su principal) no vence: ni aviso de vencer ni de vencido.
+    proximoAVencer: !vigente?.cortesia && fechaFin ? diasRestantes <= 5 && diasRestantes > 0 : false,
+    expirado: !vigente?.cortesia && fechaFin ? diasRestantes <= 0 : false,
+    estadoSuscripcion: vigente?.cortesia ? "activa" : colmado.estadoSuscripcion || "activa",
     fechaVencimiento: colmado.fechaVencimiento || null,
     /** Pedidos de hoy frente al límite del plan (null = sin límite). */
     usoPedidos: await usoPedidosHoy(db, colmado).then((u) => u && { usados: u.usados, limite: u.limite }),
