@@ -169,7 +169,10 @@ describe("jerga", () => {
     const pr = await admin.request("POST", "/api/admin/productos-restringidos", { palabraClave: " RON ", categoria: "alcohol" });
     expect(pr.json).toMatchObject({ palabraClave: "ron", activo: true });
     expect((await admin.request("PUT", `/api/admin/productos-restringidos/${pr.json.id}`, { activo: false })).json.activo).toBe(false);
-    expect((await admin.request("GET", "/api/admin/productos-restringidos")).json).toHaveLength(1);
+    // La lista ya trae alcohol y tabaco de fábrica (migración 0039).
+    const listaRestringidos = (await admin.request("GET", "/api/admin/productos-restringidos")).json;
+    expect(listaRestringidos.some((p: any) => p.id === pr.json.id)).toBe(true);
+    expect(listaRestringidos.some((p: any) => p.palabraClave === "cerveza" && p.categoria === "alcohol")).toBe(true);
     expect((await admin.request("DELETE", `/api/admin/productos-restringidos/${pr.json.id}`)).status).toBe(200);
   });
 });

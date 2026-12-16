@@ -45,7 +45,9 @@ beforeAll(async () => {
   ia.crear = () => ({ chat: { completions: { create: async (args: any) => {
     llamadasIA++;
     const ultimo = String(args.messages.at(-1).content).toLowerCase();
-    const datos = ultimo.includes("pan")
+    const datos = ultimo.includes("fria")
+      ? { respuesta: "Anotado", productos: [{ nombre: "Cerveza Presidente", monto: 175, cantidad: 1, jergaOriginal: "fria" }, { nombre: "Pan", monto: 50, cantidad: 2, jergaOriginal: "pan" }], crearPedido: true }
+      : ultimo.includes("pan")
       ? { respuesta: "Anotado", productos: [{ nombre: "Pan", monto: 50, cantidad: 2, jergaOriginal: "pan" }], crearPedido: true }
       : { respuesta: "¿Qué deseas pedir?", productos: null, crearPedido: false };
     return { choices: [{ message: { content: JSON.stringify(datos) } }] };
@@ -95,6 +97,29 @@ describe("webhook de Meta", () => {
     expect(llamadasIA).toBe(0);
     expect(salientes).toHaveLength(0);
     expect(await t.db.select().from(pedidos).where(eq(pedidos.colmadoId, meta.id))).toHaveLength(1);
+  });
+
+  it("alcohol por WhatsApp: no lo vende, no llama a la IA y manda al chat web (política de Meta)", async () => {
+    await recibirMeta(avisoMeta("mandame 2 cervezas y un Barceló", "18095550101"));
+    expect(llamadasIA).toBe(0);
+    expect(textos().join("\n")).toContain("no lo manejamos por WhatsApp");
+    expect(textos().join("\n")).toContain("/pedir/colmado-meta");
+    const lista = await t.db.select().from(pedidos).where(eq(pedidos.clienteWhatsapp, "18095550101"));
+    expect(lista).toHaveLength(0);
+  });
+
+  it("si la IA saca alcohol de la jerga, se quita del pedido y queda lo demás", async () => {
+    await recibirMeta(avisoMeta("una fria y 2 pan", "18095550102"));
+    const [pedido] = await t.db.select().from(pedidos).where(eq(pedidos.clienteWhatsapp, "18095550102"));
+    expect(JSON.parse(pedido.productos).map((p: any) => p.nombre)).toEqual(["Pan"]);
+    expect(textos().join("\n")).toContain("/pedir/colmado-meta");
+    expect(textos().join("\n")).not.toMatch(/presidente/i);
+  });
+
+  it("palabras parecidas no se bloquean: «Ronald» ni «no vino el delivery»", async () => {
+    await recibirMeta(avisoMeta("soy Ronald, no vino el delivery", "18095550103"));
+    expect(llamadasIA).toBe(1);
+    expect(textos().join("\n")).not.toContain("no lo manejamos por WhatsApp");
   });
 
   it("ignora avisos de estado y de números que no son de ningún negocio", async () => {

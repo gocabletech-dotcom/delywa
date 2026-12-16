@@ -274,6 +274,13 @@
       "when": 1797423838345,
       "tag": "0038_buzon",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "6",
+      "when": 1797455388500,
+      "tag": "0039_no_whatsapp",
+      "breakpoints": true
     }
   ]
 }

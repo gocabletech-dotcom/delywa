@@ -5,10 +5,11 @@ import type { AppEnv } from "../env";
 import { getDb } from "../db";
 import { requireAuth, requireBusinessAccess } from "../lib/auth";
 import { ADMINISTRADORES, puedeOperar } from "../lib/permisos";
-import { enlaceWhatsApp, enviarWhatsApp, whatsappDisponible } from "../lib/mensajeria";
+import { enlaceWhatsApp, enviarWhatsApp, urlPublica, whatsappDisponible } from "../lib/mensajeria";
 import { canalDelNegocio, enviarAudioMeta } from "../lib/whatsapp";
 import { getColmado } from "../storage/colmados";
-import { getProductosRestringidos } from "../storage/menu";
+import { getMenuProductos, getProductosRestringidos } from "../storage/menu";
+import { buscarRestringido } from "@shared/restringidos";
 import {
   addChatWebMensaje, addMensaje, contarNoLeidas, deleteConversacion, getAnalyticsMensajes, getChatWebSessionByConversacionId,
   getConversacionById, getConversaciones, getMensajes, getUltimoMensajeCliente, marcarConversacionLeida, updateConversacion,
@@ -110,17 +111,27 @@ conversacionRoutes.post("/api/conversaciones/:id/send", requireAuth, async (c) =
       policyViolation: "bank_account",
     }, 400);
   }
-  const minusculas = message.toLowerCase();
-  const tabaco = (await getProductosRestringidos(db)).some((p) => p.activo && p.categoria === "tabaco" && minusculas.includes(p.palabraClave.toLowerCase()));
-  if (tabaco) {
-    return c.json({ error: "⚠️ No se puede promocionar productos de tabaco por WhatsApp según las políticas de Meta.", policyViolation: "tobacco" }, 400);
-  }
-
   const conversacion = r.conversacion;
   const colmado = await getColmado(db, conversacion.colmadoId);
   if (!colmado) return c.json({ error: "Colmado no encontrado" }, 404);
   const chatWeb = await getChatWebSessionByConversacionId(db, conversacion.id);
   const hayWhatsApp = whatsappDisponible(c.env, colmado);
+
+  // DELYWA: Meta no deja vender alcohol ni tabaco por WhatsApp. En el chat web sí se puede escribir.
+  if (!chatWeb) {
+    const lista = [
+      ...(await getProductosRestringidos(db)).filter((p) => p.activo),
+      ...(await getMenuProductos(db, colmado.id)).filter((p) => p.noWhatsapp).map((p) => ({ palabraClave: p.nombre, categoria: "menu" })),
+    ];
+    const hallado = buscarRestringido(message, lista);
+    if (hallado) {
+      const enlace = `${urlPublica(c.env, new URL(c.req.url).origin)}/pedir/${colmado.slug}`;
+      return c.json({
+        error: `⚠️ «${hallado.palabraClave}» no se puede mencionar ni vender por WhatsApp (política de Meta). Pásale al cliente el chat web: ${enlace}`,
+        policyViolation: hallado.categoria === "tabaco" ? "tobacco" : "restricted_product", enlaceChatWeb: enlace,
+      }, 400);
+    }
+  }
 
   // Sin WhatsApp integrado (capa 4) y sin chat web no hay por dónde entregar: no se guarda como enviado.
   if (!hayWhatsApp && !chatWeb) {

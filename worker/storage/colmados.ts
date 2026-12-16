@@ -250,7 +250,7 @@ export async function aplicarPlantillaMenu(db: Db, colmadoId: number, tipoNegoci
     orden: item.orden,
   }));
   if (!productos.length) return 0;
-  const inserts = chunkRows(productos, 7).map((chunk) => db.insert(menuProductos).values(chunk));
+  const inserts = chunkRows(productos, 14).map((chunk) => db.insert(menuProductos).values(chunk));
   await db.batch(inserts as [typeof inserts[0], ...typeof inserts]);
   return productos.length;
 }

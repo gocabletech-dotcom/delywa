@@ -75,6 +75,10 @@ describe("conversaciones", () => {
     expect((await enviar(conv.id, "  ")).status).toBe(400);
     expect((await enviar(conv.id, "Deposita a la cuenta: 123456789012")).json.policyViolation).toBe("bank_account");
     expect((await enviar(conv.id, "Tenemos Cigarrillo-Prueba en oferta")).json.policyViolation).toBe("tobacco");
+    const alcohol = await enviar(conv.id, "Te mando 2 Presidente");
+    expect(alcohol.status).toBe(400);
+    expect(alcohol.json.policyViolation).toBe("restricted_product");
+    expect(alcohol.json.enlaceChatWeb).toMatch(/\/pedir\//);
 
     // Sin WhatsApp integrado ni chat web: devuelve el enlace para enviarlo a mano y no guarda nada.
     const manual = await enviar(conv.id, "Tu pedido va en camino");
@@ -84,6 +88,10 @@ describe("conversaciones", () => {
     expect(await t.db.select().from(whatsappMensajes).where(eq(whatsappMensajes.conversacionId, conv.id))).toHaveLength(3);
 
     // Con chat web: llega al chat del cliente y queda una sola vez en la conversación.
+    // En el chat web sí se puede hablar de cerveza (canal propio, sin las reglas de Meta).
+    expect((await enviar(convWeb.id, "Las cervezas van frías")).json).toMatchObject({ success: true, chatWeb: true });
+    await t.db.delete(chatWebMensajes).where(eq(chatWebMensajes.sessionId, "sesion-prueba"));
+    await t.db.delete(whatsappMensajes).where(eq(whatsappMensajes.conversacionId, convWeb.id));
     const web = await enviar(convWeb.id, "Ya salió tu pedido");
     expect(web.json).toMatchObject({ success: true, chatWeb: true, whatsappEnviado: false });
     expect(await t.db.select().from(chatWebMensajes).where(eq(chatWebMensajes.sessionId, "sesion-prueba"))).toHaveLength(1);

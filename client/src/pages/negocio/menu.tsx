@@ -32,6 +32,7 @@ interface MenuProducto {
   disponible: boolean;
   inventario: number | null;
   inventarioMinimo?: number | null;
+  noWhatsapp?: boolean;
   orden: number | null;
   fechaCreacion: string;
 }
@@ -67,6 +68,8 @@ export default function MenuPage() {
     disponible: true,
     imagen: "",
     emoji: "",
+    // undefined = el servidor lo decide por el nombre (alcohol o tabaco).
+    noWhatsapp: undefined as boolean | undefined,
   });
   const [filterCategoria, setFilterCategoria] = useState<string>("todas");
   const [imagePreview, setImagePreview] = useState<string | null>(null);
@@ -290,6 +293,7 @@ export default function MenuPage() {
       disponible: true,
       imagen: "",
       emoji: "",
+      noWhatsapp: undefined,
     });
     setImagePreview(null);
   };
@@ -306,6 +310,7 @@ export default function MenuPage() {
       disponible: producto.disponible,
       imagen: producto.imagen || "",
       emoji: producto.emoji || "",
+      noWhatsapp: !!producto.noWhatsapp,
     });
     setImagePreview(producto.imagen || null);
     setShowProductDialog(true);
@@ -533,6 +538,9 @@ export default function MenuPage() {
                               ) : producto.inventario != null && producto.inventarioMinimo != null && producto.inventario <= producto.inventarioMinimo ? (
                                 <Badge className="text-xs bg-amber-100 text-amber-800 hover:bg-amber-100" data-testid={`bajo-${producto.id}`}>Se está acabando</Badge>
                               ) : null}
+                              {producto.noWhatsapp && (
+                                <Badge className="text-xs bg-slate-100 text-slate-700 hover:bg-slate-100" data-testid={`no-whatsapp-${producto.id}`}>No por WhatsApp</Badge>
+                              )}
                             </div>
                             {producto.descripcion && (
                               <p className="text-xs sm:text-sm text-gray-500 line-clamp-1">{producto.descripcion}</p>
@@ -769,6 +777,17 @@ export default function MenuPage() {
                 checked={productForm.disponible}
                 onCheckedChange={(checked) => setProductForm({ ...productForm, disponible: checked })}
                 data-testid="switch-product-disponible"
+              />
+            </div>
+            <div className="flex items-center justify-between gap-3 p-3 bg-gray-50 rounded-lg">
+              <div className="min-w-0">
+                <Label className="text-base">No se vende por WhatsApp</Label>
+                <p className="text-sm text-gray-500">Meta no deja vender alcohol ni tabaco por WhatsApp. El bot de WhatsApp no lo ofrece y manda al cliente al chat web. En el chat web, el mostrador y el ticket sale con su nombre real. Si lo dejas sin tocar, se marca solo cuando el nombre es alcohol o tabaco.</p>
+              </div>
+              <Switch
+                checked={!!productForm.noWhatsapp}
+                onCheckedChange={(checked) => setProductForm({ ...productForm, noWhatsapp: checked })}
+                data-testid="switch-product-no-whatsapp"
               />
             </div>
             <div className="flex justify-end gap-2 pt-4">

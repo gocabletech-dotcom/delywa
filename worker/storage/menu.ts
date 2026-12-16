@@ -140,7 +140,7 @@ export async function copiarMenuASucursal(
     inventario: p.inventario,
     orden: p.orden,
   }));
-  for (const chunk of chunkRows(nuevos, 9)) statements.push(db.insert(menuProductos).values(chunk));
+  for (const chunk of chunkRows(nuevos, 14)) statements.push(db.insert(menuProductos).values(chunk));
   const overrides = inheritedToOverride.map((p) => ({
     menuProductoId: p.id,
     sucursalId: targetSucursalId,

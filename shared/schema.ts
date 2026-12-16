@@ -955,6 +955,8 @@ export const menuProductos = sqliteTable("menu_productos", {
   inventario: integer("inventario"),
   /** DELYWA: avisar cuando el inventario llegue a esta cantidad («se está acabando»). */
   inventarioMinimo: integer("inventario_minimo"),
+  /** DELYWA: Meta no deja venderlo por WhatsApp (alcohol, tabaco). El bot de WhatsApp no lo ofrece; el chat web y el panel sí. */
+  noWhatsapp: integer("no_whatsapp", { mode: "boolean" }).notNull().default(false),
   orden: integer("orden").default(0),
   fechaCreacion: integer("fecha_creacion", { mode: "timestamp_ms" }).default(sql`(cast(unixepoch('subsec') * 1000 as integer))`).notNull(),
 }, (t) => [

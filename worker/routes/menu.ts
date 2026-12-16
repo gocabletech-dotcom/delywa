@@ -1,3 +1,4 @@
+import { buscarRestringido } from "@shared/restringidos";
 import { borrarSiHuerfano } from "../lib/archivos";
 import { Hono } from "hono";
 import type { User } from "@shared/schema";
@@ -96,6 +97,9 @@ menuRoutes.post("/api/colmados/:id/menu", requireAuth, async (c) => {
     disponible: body.disponible !== false,
     inventario: parseInventario(body.inventario) ?? null,
     inventarioMinimo: parseInventario(body.inventarioMinimo) ?? null,
+    // DELYWA: si no lo marcan, se marca solo cuando el nombre es alcohol o tabaco (política de Meta).
+    noWhatsapp: body.noWhatsapp !== undefined ? Boolean(body.noWhatsapp)
+      : !!buscarRestringido(nombre, (await getProductosRestringidos(db)).filter((p) => p.activo)),
     orden: Number.isInteger(Number(body.orden)) ? Number(body.orden) : 0,
   });
   return c.json(producto, 201);
@@ -146,6 +150,7 @@ menuRoutes.patch("/api/menu/:id", requireAuth, async (c) => {
   if (body.categoria !== undefined) data.categoria = texto(body.categoria, 100)?.trim() || "General";
   if (body.imagen !== undefined) data.imagen = texto(body.imagen, 1000) ?? null;
   if (body.disponible !== undefined) data.disponible = Boolean(body.disponible);
+  if (body.noWhatsapp !== undefined) data.noWhatsapp = Boolean(body.noWhatsapp);
   const inventario = parseInventario(body.inventario);
   if (inventario !== undefined) data.inventario = inventario;
   const minimo = parseInventario(body.inventarioMinimo);

@@ -20,6 +20,7 @@ import { enviarWhatsApp, urlPublica } from "../lib/mensajeria";
 import { credencialesMeta, enviarPlantillaMeta, enviarTextoMeta, graphUrl, http } from "../lib/whatsapp";
 import { enrichColmadoWithMoneda as conMoneda, getColmado, getColmadoTimezone as zonaHoraria, getPais } from "../storage/colmados";
 import { getConfiguracion, getMetodosPago, getTiposNegocio, upsertConfiguracion } from "../storage/catalogos";
+import { buscarRestringido } from "@shared/restringidos";
 import { createPlantillaJerga, getDiccionarioByColmado, getMenuProductos, getPlantillasByTipoNegocio, getProductosRestringidos } from "../storage/menu";
 import { getUserById } from "../storage/users";
 import { chunkRows } from "../lib/d1";
@@ -217,6 +218,8 @@ export const storage = {
   getColmado: async (id: number) => recordarNegocio(await getColmado(ctx().db, Number(id))),
   getPais: (id: number) => getPais(ctx().db, id),
   getMenuProductos: (colmadoId: number) => getMenuProductos(ctx().db, colmadoId),
+  /** DELYWA: el menú que ve el bot de WhatsApp, sin lo que Meta no deja vender por ahí. */
+  getMenuProductosWhatsApp: async (colmadoId: number) => (await getMenuProductos(ctx().db, colmadoId)).filter((p) => !p.noWhatsapp),
   getMetodosPago: (colmadoId: number) => getMetodosPago(ctx().db, colmadoId),
   getDiccionarioByColmado: (colmadoId: number) => getDiccionarioByColmado(ctx().db, colmadoId),
   getConfiguracion: (clave: string) => getConfiguracion(ctx().db, clave),
@@ -437,10 +440,16 @@ export const storage = {
     return activas.find((i) => i.codigo !== "fallback" && (i.palabrasClave || []).some((p) => texto.includes(p.toLowerCase())))
       ?? activas.find((i) => i.codigo === "fallback");
   },
-  async detectarProductoRestringido(texto: string): Promise<{ restringido: boolean; categoria: string }> {
-    const t = texto.toLowerCase();
-    const hallado = (await getProductosRestringidos(ctx().db)).find((p) => p.activo && t.includes(p.palabraClave.toLowerCase()));
-    return hallado ? { restringido: true, categoria: hallado.categoria } : { restringido: false, categoria: "" };
+  // DELYWA: palabra completa (no «Ronald» por «ron»), más los productos del menú marcados «No se vende por WhatsApp».
+  async detectarProductoRestringido(texto: string, colmadoId?: number): Promise<{ restringido: boolean; categoria: string }> {
+    const lista = (await getProductosRestringidos(ctx().db)).filter((p) => p.activo);
+    const hallado = buscarRestringido(texto, lista);
+    if (hallado) return { restringido: true, categoria: hallado.categoria };
+    if (colmadoId) {
+      const delMenu = (await getMenuProductos(ctx().db, colmadoId)).filter((p) => p.noWhatsapp).map((p) => ({ palabraClave: p.nombre }));
+      if (buscarRestringido(texto, delMenu)) return { restringido: true, categoria: "menu" };
+    }
+    return { restringido: false, categoria: "" };
   },
   // DELYWA: el diccionario del colmado más el compartido del país (worker/lib/jerga.ts), por palabra completa.
   async buscarEnDiccionario(colmadoId: number, texto: string) {

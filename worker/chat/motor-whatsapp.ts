@@ -12,7 +12,8 @@ import { resolveDeliveryAddress, needsSavedAddress } from "../lib/deliveryAddres
 import { parseCoordinatePair } from "../lib/orderDistance";
 import { geocodificarDireccion, extraerCoordenadas } from "../lib/routeOptimizer";
 import { stripInternalAddressContext } from "@shared/visible-message";
-import { META_POLICIES } from "../data/meta-policies";
+import { META_POLICIES, REGLAS_META_WHATSAPP } from "../data/meta-policies";
+import { respuestaRestringidoWhatsApp } from "@shared/restringidos";
 import {
   storage, openai, openaiWhisper, sendWhatsAppMessageSmart, sendWhatsAppMessageWithToken, enrichColmadoWithMoneda,
   getColmadoTimezone, humanDelay, graphFetch, fetchExterno, tokenGlobalMeta, urlBasePublica, type AppLike,
@@ -397,87 +398,19 @@ export function registrarWebhooks(app: AppLike): void {
                       }
                     }
 
-                    // ============ AGE VERIFICATION FOR RESTRICTED PRODUCTS ============
-                    
-                    const deteccionRestringido = await storage.detectarProductoRestringido(text);
-                    const tipoRestringido = deteccionRestringido.categoria === "alcohol" ? "bebidas alcohólicas" : deteccionRestringido.categoria === "tabaco" ? "cigarrillos" : deteccionRestringido.categoria;
-                    
+                    // ============ PRODUCTOS QUE META NO DEJA VENDER POR WHATSAPP ============
+                    // DELYWA: la Política de Comercio de Meta prohíbe vender alcohol y tabaco por WhatsApp.
+                    // El bot no los vende ni pide la edad: manda al cliente al chat web del colmado (otro canal,
+                    // como indica Meta) y no agrega nada al pedido.
+                    const deteccionRestringido = await storage.detectarProductoRestringido(text, colmado.id);
                     if (deteccionRestringido.restringido) {
-                      const cliente = await storage.getClienteByWhatsapp(colmado.id, from);
-                      
-                      if (cliente?.edadVerificada) {
-                        console.log(`[POLICY] Age already verified for ${from} - proceeding with ${deteccionRestringido.categoria} order`);
-                      } else {
-                        const historialReciente = await storage.getMensajesByConversacion(conversacion.id, 10);
-                        const mensajesOrdenados = [...historialReciente].reverse();
-                        
-                        let indicePreguntaEdad = -1;
-                        let edadRechazada = false;
-                        
-                        for (let i = 0; i < mensajesOrdenados.length; i++) {
-                          const m = mensajesOrdenados[i];
-                          if (m.rol === "assistant" && m.contenido.includes("mayor de 18 años")) {
-                            indicePreguntaEdad = i;
-                          }
-                          if (indicePreguntaEdad !== -1 && i > indicePreguntaEdad && m.rol === "user") {
-                            const respuesta = m.contenido.toLowerCase().trim();
-                            if (respuesta === "no") {
-                              edadRechazada = true;
-                              break;
-                            }
-                          }
-                        }
-                        
-                        const yaPreguntamosEdad = indicePreguntaEdad !== -1 && !edadRechazada;
-                        
-                        if (edadRechazada) {
-                          await storage.addMensaje(conversacion.id, "user", text);
-                          const respuestaNoEdad = `⚠️ Lo sentimos, no podemos procesar pedidos de ${tipoRestringido} sin verificación de edad.\n\n¿Te puedo ayudar con algún otro producto?`;
-                          await sendWhatsAppMessageWithToken(phoneNumberId, from, respuestaNoEdad, accessToken);
-                          await storage.addMensaje(conversacion.id, "assistant", respuestaNoEdad);
-                          console.log(`[POLICY] ${deteccionRestringido.categoria} blocked - user previously rejected age verification from ${from}`);
-                          continue;
-                        }
-                        
-                        if (!yaPreguntamosEdad) {
-                          await storage.addMensaje(conversacion.id, "user", text);
-                          const respuestaEdad = `🔞 Para continuar con pedidos de ${tipoRestringido}, necesitamos confirmar tu edad.\n\n¿Confirmas que eres mayor de 18 años?\n\nResponde *SÍ* para continuar o *NO* si prefieres otros productos.`;
-                          await sendWhatsAppMessageWithToken(phoneNumberId, from, respuestaEdad, accessToken);
-                          await storage.addMensaje(conversacion.id, "assistant", respuestaEdad);
-                          console.log(`[POLICY] Age verification requested for ${deteccionRestringido.categoria} from ${from}`);
-                          continue;
-                        }
-                        
-                        if (yaPreguntamosEdad) {
-                          const respuestaActual = textLower.trim();
-                          if (respuestaActual === "sí" || respuestaActual === "si" || respuestaActual === "confirmo" ||
-                              respuestaActual.includes("soy mayor") || respuestaActual.includes("tengo más de 18") ||
-                              respuestaActual.includes("tengo mas de 18")) {
-                            await storage.addMensaje(conversacion.id, "user", text);
-                            const clienteParaVerificar = await storage.getOrCreateCliente(colmado.id, from);
-                            await storage.verificarEdadCliente(clienteParaVerificar.id);
-                            console.log(`[POLICY] Age verified and persisted for ${from}`);
-                            const confirmacionEdad = `✅ ¡Gracias! Tu edad ha sido verificada. No te volveremos a preguntar.\n\n¿Qué te gustaría ordenar?`;
-                            await sendWhatsAppMessageWithToken(phoneNumberId, from, confirmacionEdad, accessToken);
-                            await storage.addMensaje(conversacion.id, "assistant", confirmacionEdad);
-                            continue;
-                          } else if (respuestaActual === "no") {
-                            await storage.addMensaje(conversacion.id, "user", text);
-                            const respuestaNoEdad = `⚠️ Lo sentimos, no podemos procesar pedidos de ${tipoRestringido} sin verificación de edad.\n\n¿Te puedo ayudar con algún otro producto?`;
-                            await sendWhatsAppMessageWithToken(phoneNumberId, from, respuestaNoEdad, accessToken);
-                            await storage.addMensaje(conversacion.id, "assistant", respuestaNoEdad);
-                            console.log(`[POLICY] ${deteccionRestringido.categoria} blocked - user rejected age verification from ${from}`);
-                            continue;
-                          } else {
-                            await storage.addMensaje(conversacion.id, "user", text);
-                            const respuestaEdad = `🔞 Antes de continuar, necesito que confirmes tu edad.\n\n¿Eres mayor de 18 años? Responde *SÍ* o *NO*.`;
-                            await sendWhatsAppMessageWithToken(phoneNumberId, from, respuestaEdad, accessToken);
-                            await storage.addMensaje(conversacion.id, "assistant", respuestaEdad);
-                            console.log(`[POLICY] Re-requesting age verification from ${from}`);
-                            continue;
-                          }
-                        }
-                      }
+                      await storage.addMensaje(conversacion.id, "user", text);
+                      const enlaceChatWeb = `${urlBasePublica()}/pedir/${colmado.slug}`;
+                      const respuestaRestringido = respuestaRestringidoWhatsApp(enlaceChatWeb);
+                      await sendWhatsAppMessageWithToken(phoneNumberId, from, respuestaRestringido, accessToken);
+                      await storage.addMensaje(conversacion.id, "assistant", respuestaRestringido);
+                      console.log(`[POLICY] ${deteccionRestringido.categoria} por WhatsApp -> chat web (${from})`);
+                      continue;
                     }
 
                     // Check if customer is sending address
@@ -503,7 +436,7 @@ export function registrarWebhooks(app: AppLike): void {
                     let menuDisplayWA = "";
                     
                     if (tieneMenuActivo) {
-                      const menuProductosWA = await storage.getMenuProductos(colmado.id);
+                      const menuProductosWA = await storage.getMenuProductosWhatsApp(colmado.id);
                       if (menuProductosWA.length > 0) {
                         menuDisplayWA = buildMenuDisplayWA(
                           menuProductosWA,
@@ -971,7 +904,7 @@ export function registrarWebhooks(app: AppLike): void {
                     let menuContext = "";
                     
                     if (tieneMenuAI) {
-                      const menuItems = await storage.getMenuProductos(colmado.id);
+                      const menuItems = await storage.getMenuProductosWhatsApp(colmado.id);
                       menuProductosAI = menuItems.filter(p => p.disponible).map(p => ({
                         id: p.id,
                         nombre: p.nombre.toLowerCase(),
@@ -1120,7 +1053,7 @@ export function registrarWebhooks(app: AppLike): void {
                     const mensajesParaAI: Array<{ role: "system" | "user" | "assistant"; content: string }> = [
                       {
                         role: "system",
-                        content: systemPrompt
+                        content: systemPrompt + REGLAS_META_WHATSAPP + `\n- Enlace del chat web de este colmado: ${urlBasePublica()}/pedir/${colmado.slug}`
                       }
                     ];
                     
@@ -1148,6 +1081,26 @@ export function registrarWebhooks(app: AppLike): void {
                       } catch (parseError) {
                         console.error("Error parsing AI response:", parseError);
                         datos = { accion: "conversacion", respuesta: "¡Hola! Envíanos tu pedido y te lo llevamos." };
+                      }
+
+                      // DELYWA: segunda barrera de la política de Meta. Si la IA igual sacó alcohol o tabaco,
+                      // se quita del pedido de WhatsApp y se le indica el chat web.
+                      if (Array.isArray(datos.productos) && datos.productos.length > 0) {
+                        const permitidos: any[] = [];
+                        for (const prod of datos.productos) {
+                          const r = await storage.detectarProductoRestringido(String(prod?.nombre ?? ""), colmado.id);
+                          if (!r.restringido) permitidos.push(prod);
+                        }
+                        if (permitidos.length < datos.productos.length) {
+                          datos.productos = permitidos;
+                          const aviso = respuestaRestringidoWhatsApp(`${urlBasePublica()}/pedir/${colmado.slug}`);
+                          if (permitidos.length === 0) { datos.crearPedido = false; datos.accion = "conversacion"; datos.respuesta = aviso; }
+                          else {
+                            // El resto del pedido sigue su camino; el aviso va en un mensaje aparte.
+                            await sendWhatsAppMessageWithToken(phoneNumberId, from, aviso, accessToken);
+                            await storage.addMensaje(conversacion.id, "assistant", aviso);
+                          }
+                        }
                       }
 
                       let respuestaTexto = datos.respuesta || "";
@@ -1417,7 +1370,7 @@ export function registrarWebhooks(app: AppLike): void {
 
                         // -- MERGE CHECK --
                         if (zipValidMeta && pedidoPendienteConf) {
-                          const menuProductosMeta = await storage.getMenuProductos(colmado.id);
+                          const menuProductosMeta = await storage.getMenuProductosWhatsApp(colmado.id);
                           const eval_ = evaluarElegibilidadMerge(pedidoPendienteConf, datos.productos, menuProductosMeta);
 
                           if (eval_.accion === "merge_all") {
