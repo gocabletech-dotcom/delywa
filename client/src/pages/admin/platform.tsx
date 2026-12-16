@@ -12,7 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Home, Loader2, Store, Users, Package, DollarSign, Settings, LogOut, MessageSquare, Save, X, Plus, Edit, ChevronDown, ChevronRight, MapPin, Phone, Trash2, Building2, Percent, Crown, Image, Video, Download, Tag, FileText, LayoutGrid, BookOpen, Sparkles, Check, AlertCircle, Ban, Play, Truck, Brain, Globe, KeyRound, ShieldCheck, Receipt, Activity } from "lucide-react";
+import { Home, ListChecks, Loader2, Store, Users, Package, DollarSign, Settings, LogOut, MessageSquare, Save, X, Plus, Edit, ChevronDown, ChevronRight, MapPin, Phone, Trash2, Building2, Percent, Crown, Image, Video, Download, Tag, FileText, LayoutGrid, BookOpen, Sparkles, Check, AlertCircle, Ban, Play, Truck, Brain, Globe, KeyRound, ShieldCheck, Receipt, Activity } from "lucide-react";
 import { SeguridadSection } from "@/components/admin/SeguridadSection";
 import { DosPasosCard } from "@/components/admin/DosPasosCard";
 import { AsistentePaginaSection } from "@/components/admin/AsistentePaginaSection";
@@ -23,6 +23,7 @@ import { FacturacionElectronicaSection } from "@/components/admin/FacturacionEle
 import { JergaAprendidaPanel } from "@/components/admin/JergaAprendidaPanel";
 import { JergaSimple } from "@/components/admin/JergaSimple";
 import { BotChatPanel } from "@/components/admin/BotChatPanel";
+import { PuestaEnMarchaSection } from "@/components/admin/PuestaEnMarchaSection";
 import { InicioSection } from "@/components/admin/InicioSection";
 import { SaludSection } from "@/components/admin/SaludSection";
 import { IngresosSection } from "@/components/admin/IngresosSection";
@@ -205,7 +206,7 @@ function whatsappPlaceholder(pais: { codigo: string; prefijoCelular: string } | 
   return `Ej: ${prefix}${getPhoneExample(pais.codigo)}`;
 }
 
-type SectionType = "tipos-negocio" | "plantillas-menu" | "planes" | "negocios" | "jerga" | "system-prompt" | "datos-conocimiento" | "delivery-prompt" | "productos-restringidos" | "paises" | "zip-alert-template" | "integraciones" | "solicitudes" | "seguridad" | "facturacion" | "asistente-pagina" | "salud" | "ingresos" | "privacidad" | "inicio";
+type SectionType = "tipos-negocio" | "plantillas-menu" | "planes" | "negocios" | "jerga" | "system-prompt" | "datos-conocimiento" | "delivery-prompt" | "productos-restringidos" | "paises" | "zip-alert-template" | "integraciones" | "solicitudes" | "seguridad" | "facturacion" | "asistente-pagina" | "salud" | "ingresos" | "privacidad" | "inicio" | "puesta-en-marcha";
 
 const tiposNegocioLocal = [
   { value: "colmado", label: "Colmado" },
@@ -3356,6 +3357,7 @@ export default function PlatformAdminPage() {
 
   const sidebarItems = [
     { id: "inicio" as SectionType, label: "Inicio", icon: Home },
+    { id: "puesta-en-marcha" as SectionType, label: "Puesta en marcha", icon: ListChecks },
     { id: "tipos-negocio" as SectionType, label: "Tipos de Negocio", icon: Tag },
     { id: "plantillas-menu" as SectionType, label: "Plantillas Menú", icon: BookOpen },
     { id: "jerga" as SectionType, label: "Jerga", icon: MessageSquare },
@@ -3379,7 +3381,7 @@ export default function PlatformAdminPage() {
 
   // Grupos del menú (solo organización; no se quita ninguna sección)
   const gruposMenu: { id: string; label: string; icon: typeof Store; secciones: SectionType[] }[] = [
-    { id: "inicio-g", label: "Inicio", icon: Home, secciones: ["inicio"] },
+    { id: "inicio-g", label: "Inicio", icon: Home, secciones: ["inicio", "puesta-en-marcha"] },
     { id: "negocios-g", label: "Negocios", icon: Store, secciones: ["negocios", "solicitudes", "tipos-negocio", "plantillas-menu"] },
     { id: "dinero", label: "Dinero", icon: DollarSign, secciones: ["planes", "ingresos", "facturacion"] },
     { id: "bot", label: "Bot e IA", icon: Brain, secciones: ["jerga", "system-prompt", "datos-conocimiento", "delivery-prompt", "zip-alert-template", "productos-restringidos", "asistente-pagina"] },
@@ -3528,6 +3530,7 @@ export default function PlatformAdminPage() {
               {activeSection === "asistente-pagina" && <AsistentePaginaSection />}
               {activeSection === "salud" && <SaludSection />}
               {activeSection === "ingresos" && <IngresosSection />}
+              {activeSection === "puesta-en-marcha" && <PuestaEnMarchaSection onIr={(id) => setActiveSection(id as SectionType)} />}
               {activeSection === "inicio" && <InicioSection onIr={(id) => setActiveSection(id as SectionType)} />}
             </>
           )}

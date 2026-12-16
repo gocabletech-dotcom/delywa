@@ -112,7 +112,7 @@ export async function getConfiguracion(db: Db, clave: string): Promise<Configura
 }
 export async function getAllConfiguracion(db: Db): Promise<ConfiguracionSistema[]> {
   const all = await db.select().from(configuracionSistema);
-  return all.filter((c) => !esClavePrivada(c.clave) && !c.clave.startsWith("zip_alert_cooldown"));
+  return all.filter((c) => !esClavePrivada(c.clave) && !c.clave.startsWith("zip_alert_cooldown") && !c.clave.startsWith("puesta_en_marcha:"));
 }
 export async function upsertConfiguracion(
   db: Db,
