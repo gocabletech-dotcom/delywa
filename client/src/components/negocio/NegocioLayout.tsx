@@ -281,7 +281,7 @@ export default function NegocioLayout({
           {logo("w-[54px] h-[54px] rounded-2xl text-xl")}
           <div className="flex-1 min-w-0">
             <p className="font-heading font-bold text-[15px] leading-tight truncate" data-testid="text-header-negocio-name">{colmadoData?.nombre || "Mi Negocio"}</p>
-            <p className="text-xs text-slate-500 truncate" data-testid="text-plan-name">{suscripcionData?.plan?.nombre || "Sin Plan"}</p>
+            <p className="text-xs text-slate-500 truncate" data-testid="text-plan-name">{suscripcionData?.vigente?.cortesia ? "Cortesía" : suscripcionData?.plan?.nombre || "Sin Plan"}</p>
             {NOMBRE_ROL[roleData?.role ?? ""] && <p className="text-[11px] font-semibold text-primary truncate" data-testid="text-rol">{NOMBRE_ROL[roleData?.role ?? ""]}</p>}
           </div>
           <button className="lg:hidden w-10 h-10 flex items-center justify-center rounded-lg text-slate-600" onClick={() => setSidebarOpen(false)} aria-label="Cerrar menú">
@@ -430,7 +430,7 @@ export default function NegocioLayout({
               {logo("w-[60px] h-[60px] rounded-2xl text-xl")}
               <div className="flex-1 min-w-0">
                 <p className="font-bold text-slate-900 truncate leading-tight">{colmadoData?.nombre || "Mi Negocio"}</p>
-                <p className="text-xs text-slate-500 truncate">{suscripcionData?.plan?.nombre || "Sin Plan"}</p>
+                <p className="text-xs text-slate-500 truncate">{suscripcionData?.vigente?.cortesia ? "Cortesía" : suscripcionData?.plan?.nombre || "Sin Plan"}</p>
               </div>
               <button
                 onClick={() => setOtrasOpen(false)}

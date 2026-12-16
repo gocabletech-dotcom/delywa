@@ -1,10 +1,12 @@
-import { useEffect } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { Loader2, CheckCircle2, AlertCircle, Smartphone, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
+import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
 import NegocioLayout from "@/components/negocio/NegocioLayout";
 import ConectarWhatsApp from "@/components/negocio/ConectarWhatsApp";
@@ -118,10 +120,14 @@ export default function WhatsAppConfigPage() {
               </div>
             </div>
             <div className="space-y-2">
-              <Label>Numero de WhatsApp del negocio</Label>
-              <div className="p-3 bg-gray-100 rounded-lg border text-sm text-gray-700" data-testid="text-whatsapp-numero">
-                {colmado?.whatsappNumero || "No configurado"}
-              </div>
+              <Label htmlFor="numero-whatsapp">Número de WhatsApp del negocio</Label>
+              {puedeConectar ? (
+                <NumeroEditable colmadoId={colmadoId} actual={colmado?.whatsappNumero || ""} />
+              ) : (
+                <div className="p-3 bg-gray-100 rounded-lg border text-sm text-gray-700" data-testid="text-whatsapp-numero">
+                  {colmado?.whatsappNumero || "No configurado"}
+                </div>
+              )}
             </div>
           </CardContent>
         </Card>
@@ -149,5 +155,40 @@ export default function WhatsAppConfigPage() {
       </main>
       </div>
     </NegocioLayout>
+  );
+}
+
+/** El dueño cambia aquí el número de su negocio (con el código del país). Al conectar con Facebook se pone solo. */
+function NumeroEditable({ colmadoId, actual }: { colmadoId: number; actual: string }) {
+  const [valor, setValor] = useState(actual);
+  const [guardando, setGuardando] = useState(false);
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  useEffect(() => setValor(actual), [actual]);
+  const limpio = valor.replace(/\D/g, "");
+  const guardar = async () => {
+    setGuardando(true);
+    try {
+      const r = await fetch(`/api/colmados/${colmadoId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ whatsappNumero: limpio }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || "No se pudo guardar");
+      queryClient.invalidateQueries({ queryKey: ["colmado", colmadoId] });
+      toast({ title: "Número guardado", description: limpio });
+    } catch (e) {
+      toast({ title: "No se guardó", description: (e as Error).message, variant: "destructive" });
+    } finally {
+      setGuardando(false);
+    }
+  };
+  return (
+    <div className="space-y-1">
+      <div className="flex gap-2">
+        <Input id="numero-whatsapp" inputMode="tel" value={valor} onChange={(e) => setValor(e.target.value)} placeholder="18095551234" data-testid="input-whatsapp-numero" />
+        <Button onClick={guardar} disabled={guardando || !limpio || limpio === actual} data-testid="button-guardar-numero">
+          {guardando ? <Loader2 className="w-4 h-4 animate-spin" /> : "Guardar"}
+        </Button>
+      </div>
+      <p className="text-xs text-gray-500">Con el código del país, por ejemplo 18095551234. Si conectas WhatsApp con Facebook, se pone solo.</p>
+    </div>
   );
 }
