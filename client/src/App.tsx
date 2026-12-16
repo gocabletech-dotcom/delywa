@@ -64,6 +64,7 @@ const LegalPage = lazyConReintento(() => import("@/pages/legal"));
 const RecuperarPage = lazyConReintento(() => import("@/pages/recuperar"));
 const DeletionStatusPage = lazyConReintento(() => import("@/pages/deletion-status"));
 const DataDeletionPage = lazyConReintento(() => import("@/pages/data-deletion"));
+const MetaReviewPage = lazyConReintento(() => import("@/pages/meta-review"));
 const DerechosPage = lazyConReintento(() => import("@/pages/derechos"));
 const ContactPage = lazyConReintento(() => import("@/pages/contact"));
 import { DOMINIO_BASE, subdominioDelHost } from "@shared/subdominio";
@@ -106,6 +107,7 @@ function Router() {
       <Route path="/privacy" component={() => <LegalPage seccion="privacidad" />} />
       <Route path="/deletion-status/:code" component={DeletionStatusPage} />
       <Route path="/data-deletion" component={DataDeletionPage} />
+      <Route path="/meta-review" component={MetaReviewPage} />
       <Route path="/derechos" component={DerechosPage} />
       <Route path="/terms" component={() => <LegalPage seccion="terminos" />} />
       <Route path="/contact" component={ContactPage} />

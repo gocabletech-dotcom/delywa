@@ -49,6 +49,11 @@ export const PAGINAS: Record<string, Pagina> = {
     descripcion: "Qué datos se eliminan y cómo solicitar la eliminación de tus datos en Delywa.",
     indexar: true, enSitemap: true,
   },
+  "/meta-review": {
+    titulo: `Testing instructions for Meta App Review · ${MARCA}`,
+    descripcion: "How to test Delywa's use of the WhatsApp Business Platform permissions.",
+    indexar: false,
+  },
   "/login": {
     titulo: `Entrar · ${MARCA}`,
     descripcion: "Entra al panel de tu colmado en Delywa.",
