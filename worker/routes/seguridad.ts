@@ -5,6 +5,7 @@ import type { AppEnv } from "../env";
 import { getDb } from "../db";
 import { requireAdmin, requireAuth } from "../lib/auth";
 import { descargarRespaldo, iniciarRespaldo, pasoRespaldo } from "../lib/respaldo";
+import { inventarioArchivos, parteTar } from "../lib/archivos-respaldo";
 import { anotar } from "../lib/seguridad";
 import { correoListo, enviarCorreo, escHtml, plantillaCorreo } from "../lib/correo";
 
@@ -42,6 +43,37 @@ seguridadRoutes.post("/api/admin/respaldos/ahora", async (c) => {
   await iniciarRespaldo(c.env);
   const terminado = await pasoRespaldo(c.env);
   return c.json({ ok: true, terminado });
+});
+
+/** Cuántos archivos subidos hay (fotos, logos, comprobantes, audios) y en cuántas partes se descargan. */
+seguridadRoutes.get("/api/admin/respaldos/archivos", async (c) => {
+  return c.json(await inventarioArchivos(c.env.UPLOADS));
+});
+
+/**
+ * Descarga una parte de los archivos subidos en un .tar. La página pide la parte 1 sin "desde" y
+ * sigue con el valor de la cabecera X-Delywa-Siguiente hasta que viene vacía.
+ */
+seguridadRoutes.get("/api/admin/respaldos/archivos/descargar", async (c) => {
+  const desde = c.req.query("desde") || undefined;
+  const parte = Math.max(1, Math.floor(Number(c.req.query("parte")) || 1));
+  if (desde && desde.length > 1024) return c.json({ error: "Parte no válida" }, 400);
+  if (parte === 1) {
+    const quien = c.var.user;
+    await anotar(getDb(c.env.DB), { userId: quien.id, usuario: quien.email, rol: quien.role, accion: "Descargó la copia de los archivos subidos", ip: c.req.header("CF-Connecting-IP") ?? null });
+  }
+  const { cuerpo, siguiente, cantidad } = await parteTar(c.env.UPLOADS, desde);
+  const fecha = new Date().toISOString().slice(0, 10);
+  return new Response(cuerpo, {
+    headers: {
+      "Content-Type": "application/x-tar",
+      "Content-Disposition": `attachment; filename="delywa-archivos-${fecha}-parte-${String(parte).padStart(3, "0")}.tar"`,
+      "Cache-Control": "no-store",
+      "X-Delywa-Siguiente": siguiente ? encodeURIComponent(siguiente) : "",
+      "X-Delywa-Cantidad": String(cantidad),
+      "Access-Control-Expose-Headers": "X-Delywa-Siguiente, X-Delywa-Cantidad",
+    },
+  });
 });
 
 seguridadRoutes.get("/api/admin/respaldos/:dia/descargar", async (c) => {

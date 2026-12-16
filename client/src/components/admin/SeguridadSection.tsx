@@ -93,6 +93,51 @@ function ErroresLista() {
   );
 }
 
+/** Fotos, logos, comprobantes y audios: se bajan en partes .tar (se abren con 7-Zip o con "tar -xf"). */
+function ArchivosSubidos() {
+  const { toast } = useToast();
+  const { data } = useQuery<{ cantidad: number; bytes: number; partes: number; completo: boolean }>({
+    queryKey: ["/api/admin/respaldos/archivos"], queryFn: () => pedirJSON("GET", "/api/admin/respaldos/archivos"),
+  });
+  const [progreso, setProgreso] = useState<string | null>(null);
+  const descargar = async () => {
+    let desde = "", parte = 1;
+    try {
+      for (;;) {
+        setProgreso(`Bajando parte ${parte}${data?.partes ? ` de ${data.partes}` : ""}…`);
+        const r = await fetch(`/api/admin/respaldos/archivos/descargar?parte=${parte}${desde ? `&desde=${desde}` : ""}`, { credentials: "same-origin" });
+        if (!r.ok) throw new Error(`El servidor respondió ${r.status}`);
+        const nombre = /filename="([^"]+)"/.exec(r.headers.get("Content-Disposition") || "")?.[1] || `delywa-archivos-parte-${parte}.tar`;
+        const url = URL.createObjectURL(await r.blob());
+        const a = document.createElement("a");
+        a.href = url; a.download = nombre; document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 30_000);
+        desde = r.headers.get("X-Delywa-Siguiente") || "";
+        if (!desde) break;
+        parte++;
+      }
+      toast({ title: "Archivos descargados", description: `${parte} ${parte === 1 ? "parte" : "partes"} en tu carpeta de Descargas.` });
+    } catch (e) {
+      toast({ title: "No se pudo terminar", description: `Se quedó en la parte ${parte}. ${(e as Error).message}`, variant: "destructive" });
+    } finally {
+      setProgreso(null);
+    }
+  };
+  return (
+    <div className="rounded-lg border p-3 space-y-2" data-testid="archivos-subidos">
+      <p className="font-medium text-sm">Archivos subidos</p>
+      <p className="text-xs text-gray-500">
+        Fotos de productos, logos, comprobantes y notas de voz.{" "}
+        {data ? `${data.cantidad.toLocaleString("es-DO")} archivos · ${tamano(data.bytes)}${data.partes > 1 ? ` · se bajan en ${data.partes} partes` : ""}${data.completo ? "" : " (o más)"}.` : "Contando…"}
+        {" "}Cada parte es un archivo .tar: ábrelo con 7-Zip o, en Windows, con <code>tar -xf NOMBRE.tar</code>.
+      </p>
+      <Button variant="outline" onClick={descargar} disabled={!!progreso || !data?.cantidad} data-testid="boton-descargar-archivos">
+        {progreso ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Download className="w-4 h-4 mr-2" />}{progreso || "Descargar archivos"}
+      </Button>
+    </div>
+  );
+}
+
 function Respaldos() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -134,6 +179,10 @@ function Respaldos() {
             ))}
           </div>
         )}
+        <ArchivosSubidos />
+        <div className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900">
+          <b>Copia fuera de Cloudflare:</b> estos respaldos viven en la misma cuenta de Cloudflare que la app. Una vez por semana, descarga el <b>.sql</b> más reciente y los <b>archivos subidos</b>, y guárdalos en tu PC y en otro lugar (Google Drive, OneDrive o un disco externo).
+        </div>
         <div className="rounded-lg bg-slate-50 border p-3 text-xs text-slate-600">
           <b>Para restaurar</b> (solo sobre una base de datos VACÍA, nunca sobre la que está en uso): crea una base nueva en Cloudflare D1 y corre <code>npx wrangler d1 execute NOMBRE-DE-LA-BASE-NUEVA --remote --file delywa-respaldo-AAAA-MM-DD.sql</code>. Pide ayuda antes de hacerlo.
         </div>
