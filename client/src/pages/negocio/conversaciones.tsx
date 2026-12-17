@@ -105,6 +105,9 @@ type Mensaje = {
   contenido: string;
   /** Nota de voz original del cliente, al lado de la transcripción. */
   audioUrl?: string | null;
+  /** Lo que pasó con el envío por WhatsApp: «enviado», «entregado», «leido» o «fallido». */
+  estadoEnvio?: string | null;
+  errorEnvio?: string | null;
   fechaEnvio: string;
 };
 
@@ -730,6 +733,11 @@ export default function ConversacionesPage() {
                                 );
                                 return <span className="whitespace-pre-wrap"><TextoWhatsApp texto={stripInternalAddressContext(msg.contenido)} /></span>;
                               })()}
+                              {msg.estadoEnvio === "fallido" && (
+                                <p className="mt-1 text-[12px] text-[#FF3B30]" data-testid={`envio-fallido-${msg.id}`}>
+                                  ⚠️ No le llegó al cliente{msg.errorEnvio ? `: ${msg.errorEnvio}` : ""}
+                                </p>
+                              )}
                             </Burbuja>
                           </div>
                         );

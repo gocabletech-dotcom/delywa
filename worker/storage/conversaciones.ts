@@ -112,11 +112,16 @@ export async function cerrarSesionConversacion(db: Db, id: number): Promise<void
 }
 
 /** Guarda un mensaje. Los del cliente reabren la sesión y cuentan como no leídos. */
-export async function addMensaje(db: Db, conversacionId: number, rol: string, contenido: string, extra: { audioUrl?: string | null } = {}): Promise<void> {
+export type EnvioMeta = { metaId?: string | null; estadoEnvio?: string | null; errorEnvio?: string | null };
+
+export async function addMensaje(db: Db, conversacionId: number, rol: string, contenido: string, extra: { audioUrl?: string | null } & EnvioMeta = {}): Promise<void> {
   const now = new Date();
   const esCliente = rol === "user" || rol === "cliente";
   await db.batch([
-    db.insert(whatsappMensajes).values({ conversacionId, rol, contenido, audioUrl: extra.audioUrl ?? null }),
+    db.insert(whatsappMensajes).values({
+      conversacionId, rol, contenido, audioUrl: extra.audioUrl ?? null,
+      metaId: extra.metaId ?? null, estadoEnvio: extra.estadoEnvio ?? null, errorEnvio: extra.errorEnvio ?? null,
+    }),
     db.update(whatsappConversaciones)
       .set(esCliente
         ? { ultimoMensaje: now, ultimoMensajeCliente: now, sesionActiva: true, noLeidosColmado: sql`${whatsappConversaciones.noLeidosColmado} + 1` }
@@ -256,4 +261,16 @@ export async function getAnalyticsMensajes(db: Db, colmadoId: number, desde?: Da
     mensajesEnviados: cuenta("assistant", "negocio"), mensajesRecibidos: cuenta("user", "cliente"),
     conversacionesActivas: Number(activas?.n || 0), conversacionesTotal: Number(total?.n || 0),
   };
+}
+
+
+const ORDEN_ESTADO: Record<string, number> = { enviado: 1, entregado: 2, leido: 3 };
+
+/** DELYWA: aviso de Meta (statuses) sobre un mensaje enviado: entregado, leído o fallido con su motivo. */
+export async function actualizarEstadoEnvio(db: Db, metaId: string, estado: string, error?: string | null): Promise<void> {
+  const [m] = await db.select({ id: whatsappMensajes.id, estadoEnvio: whatsappMensajes.estadoEnvio }).from(whatsappMensajes).where(eq(whatsappMensajes.metaId, metaId)).limit(1);
+  if (!m) return;
+  // Los avisos pueden llegar desordenados: «leído» no vuelve a «entregado».
+  if (estado !== "fallido" && (ORDEN_ESTADO[m.estadoEnvio ?? ""] ?? 0) >= (ORDEN_ESTADO[estado] ?? 0)) return;
+  await db.update(whatsappMensajes).set({ estadoEnvio: estado, ...(estado === "fallido" ? { errorEnvio: error ?? "Meta no lo entregó" } : {}) }).where(eq(whatsappMensajes.id, m.id));
 }

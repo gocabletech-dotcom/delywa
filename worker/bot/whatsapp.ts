@@ -4,6 +4,7 @@ import { buscarRestringido, respuestaRestringidoWhatsApp } from "@shared/restrin
 import type { Env } from "../env";
 import type { Db } from "../db";
 import { llaveOpenAI } from "../lib/integraciones";
+import type { ResultadoMeta } from "../lib/whatsapp";
 import { getProductosRestringidos, getMenuProductos } from "../storage/menu";
 import { addMensaje, getClienteByWhatsapp } from "../storage/conversaciones";
 import { atenderChat, type Entrada, type Respuesta } from "./motor";
@@ -25,10 +26,18 @@ export function modoBotWhatsApp(env: Env, colmado: Pick<Colmado, "id" | "tecnolo
 export const HORAS_PARA_REINICIAR = 6;
 
 export type Salida = {
-  texto: (t: string) => Promise<boolean>;
-  botones: (t: string, botones: string[]) => Promise<boolean>;
-  pedirUbicacion: (t: string) => Promise<boolean>;
+  texto: (t: string) => Promise<ResultadoMeta>;
+  botones: (t: string, botones: string[]) => Promise<ResultadoMeta>;
+  pedirUbicacion: (t: string) => Promise<ResultadoMeta>;
 };
+
+/** Si Meta no respondió o falló de su lado, se intenta una vez más. */
+async function conReintento(enviar: () => Promise<ResultadoMeta>): Promise<ResultadoMeta> {
+  const r = await enviar();
+  if (r.ok || !r.reintentable) return r;
+  await new Promise((ok) => setTimeout(ok, 1500));
+  return enviar();
+}
 
 type Datos = Partial<ChatWebSesion> & { respuestas?: number };
 
@@ -130,12 +139,14 @@ export async function atenderWhatsApp(p: {
   if (recibido) await addMensaje(db, conversacion.id, "user", recibido, { audioUrl: p.entrada.tipo === "texto" ? p.entrada.audioUrl : undefined });
   for (const r of finales) {
     const texto = textoParaWhatsApp(r.texto);
-    await addMensaje(db, conversacion.id, "assistant", texto);
     const pideUbicacion = r.opciones?.some((o) => o.accion === "ubicacion");
     const botones = (r.opciones ?? []).filter((o) => !o.accion).map((o) => o.texto);
-    if (pideUbicacion) await salida.pedirUbicacion(texto);
-    else if (botones.length && texto.length <= 1000) await salida.botones(texto, botones);
-    else await salida.texto(texto);
+    // Primero se envía y después se guarda con lo que pasó: en Chats se ve si le llegó o por qué no.
+    const envio = await conReintento(() => pideUbicacion ? salida.pedirUbicacion(texto)
+      : botones.length && texto.length <= 1000 ? salida.botones(texto, botones) : salida.texto(texto));
+    await addMensaje(db, conversacion.id, "assistant", texto, envio.ok
+      ? { metaId: envio.id ?? null, estadoEnvio: "enviado" }
+      : { estadoEnvio: "fallido", errorEnvio: envio.error ?? "Meta no lo aceptó" });
   }
   return finales;
 }

@@ -8,6 +8,7 @@ import { enModoLimitado, MENSAJE_LIMITADO } from "../lib/estado-plan";
 import { timingSafeEqual } from "../lib/password";
 import { ejecutar, type AppLike } from "../chat/adaptador";
 import { registrarWebhooks } from "../chat/motor-whatsapp";
+import { actualizarEstadoEnvio } from "../storage/conversaciones";
 
 // Mensajes entrantes de WhatsApp (Meta).
 //
@@ -98,5 +99,26 @@ webhookRoutes.post("/api/webhook/whatsapp", async (c) => {
   const traeMensajes = body?.object === "whatsapp_business_account" && Array.isArray(body.entry)
     && body.entry.some((e: any) => Array.isArray(e?.changes) && e.changes.some((ch: any) => ch?.field === "messages" && Array.isArray(ch?.value?.messages) && ch.value.messages.length));
   if (traeMensajes) await despachar(c, { tipo: "meta", body }, crudo.length);
+  // DELYWA: los avisos de estado de lo que enviamos (entregado, leído, fallido y por qué) se anotan
+  // al momento en el mensaje, sin cola: en Chats se ve si al cliente le llegó.
+  await anotarEstadosMeta(getDb(c.env.DB), body).catch((err) => console.error("[webhook] Estados de Meta:", err instanceof Error ? err.message : err));
   return c.body(null, 200);
 });
+
+
+const ESTADOS_META: Record<string, string> = { sent: "enviado", delivered: "entregado", read: "leido", failed: "fallido" };
+
+export async function anotarEstadosMeta(db: ReturnType<typeof getDb>, body: any): Promise<void> {
+  if (body?.object !== "whatsapp_business_account" || !Array.isArray(body.entry)) return;
+  for (const e of body.entry) for (const ch of Array.isArray(e?.changes) ? e.changes : []) {
+    if (ch?.field !== "messages" || !Array.isArray(ch?.value?.statuses)) continue;
+    for (const st of ch.value.statuses.slice(0, 50)) {
+      const estado = ESTADOS_META[st?.status];
+      if (!st?.id || !estado) continue;
+      const err = st.errors?.[0];
+      const motivo = err ? `${err.error_data?.details || err.message || err.title || "Meta no lo entregó"}${err.code ? ` (código ${err.code})` : ""}` : null;
+      if (estado === "fallido") console.error(`[whatsapp] Meta no entregó ${st.id}: ${motivo}`);
+      await actualizarEstadoEnvio(db, String(st.id), estado, motivo);
+    }
+  }
+}

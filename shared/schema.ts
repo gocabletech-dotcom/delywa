@@ -810,9 +810,16 @@ export const whatsappMensajes = sqliteTable("whatsapp_mensajes", {
   contenido: text("contenido").notNull(),
   /** Nota de voz original del cliente (chat de la página), al lado de su transcripción. Se borra a los 90 días. */
   audioUrl: text("audio_url"),
+  /** DELYWA: id que Meta le dio al mensaje enviado; con él llegan los avisos de entregado o fallido. */
+  metaId: text("meta_id"),
+  /** DELYWA: «enviado», «entregado», «leido» o «fallido» (solo mensajes que salen por WhatsApp). */
+  estadoEnvio: text("estado_envio"),
+  /** DELYWA: por qué Meta no lo entregó, en palabras de Meta. */
+  errorEnvio: text("error_envio"),
   fechaEnvio: integer("fecha_envio", { mode: "timestamp_ms" }).default(sql`(cast(unixepoch('subsec') * 1000 as integer))`).notNull(),
 }, (t) => [
   index("wa_msg_conversacion_fecha_idx").on(t.conversacionId, t.fechaEnvio),
+  index("wa_msg_meta_id_idx").on(t.metaId),
 ]);
 
 export const metaWebhookEventos = sqliteTable("meta_webhook_eventos", {

@@ -17,7 +17,7 @@ import { getDeliveriesByColmado, updateDeliveryEstado } from "../storage/deliver
 import type { Env } from "../env";
 import type { Db } from "../db";
 import { enviarWhatsApp, urlPublica } from "../lib/mensajeria";
-import { credencialesMeta, enviarBotonesMeta, enviarPedirUbicacionMeta, enviarPlantillaMeta, enviarTextoMeta, graphUrl, http } from "../lib/whatsapp";
+import { credencialesMeta, cuerpoBotones, cuerpoTexto, cuerpoUbicacion, enviarPlantillaMeta, enviarTextoMeta, graphUrl, http, mandarMeta } from "../lib/whatsapp";
 import { atenderWhatsApp, modoBotWhatsApp, type ModoBot } from "../bot/whatsapp";
 import { anotarNotaDeVoz, type Entrada } from "../bot/motor";
 import { iaDisponible, transcribir } from "../bot/ia";
@@ -29,7 +29,7 @@ import { createPlantillaJerga, getDiccionarioByColmado, getMenuProductos, getPla
 import { getUserById } from "../storage/users";
 import { chunkRows } from "../lib/d1";
 import {
-  addChatWebMensaje, addMensaje, getChatWebSession, getChatWebSessionByPedidoId, getClienteByWhatsapp, getConversacionByCliente,
+  actualizarEstadoEnvio, addChatWebMensaje, addMensaje, getChatWebSession, getChatWebSessionByPedidoId, getClienteByWhatsapp, getConversacionByCliente,
   getMensajes, getOrCreateCliente, getOrCreateConversacion, updateChatWebSession, updateConversacionPedidoEstado,
 } from "../storage/conversaciones";
 import {
@@ -222,6 +222,8 @@ export const storage = {
   getColmado: async (id: number) => recordarNegocio(await getColmado(ctx().db, Number(id))),
   getPais: (id: number) => getPais(ctx().db, id),
   getMenuProductos: (colmadoId: number) => getMenuProductos(ctx().db, colmadoId),
+  /** DELYWA: aviso de Meta sobre un mensaje enviado (entregado, leído, fallido). */
+  actualizarEstadoEnvio: (metaId: string, estado: string, error?: string | null) => actualizarEstadoEnvio(ctx().db, metaId, estado, error),
   /** DELYWA fase 3: el cliente pidió no recibir mensajes (o volvió a escribir y se quita). */
   marcarNoContactar: (conversacionId: number, valor: boolean) =>
     ctx().db.update(whatsappConversaciones).set({ noContactar: valor }).where(eq(whatsappConversaciones.id, conversacionId)),
@@ -525,9 +527,9 @@ export function atenderConPasos(colmado: any, conversacion: any, telefono: strin
     env, db, colmado, conversacion, telefono, entrada,
     enlaceChatWeb: `${urlBasePublica()}/pedir/${colmado.slug}`,
     salida: {
-      texto: (t) => enviarTextoMeta(cred, telefono, t),
-      botones: (t, b) => enviarBotonesMeta(cred, telefono, t, b),
-      pedirUbicacion: (t) => enviarPedirUbicacionMeta(cred, telefono, t),
+      texto: (t) => mandarMeta(cred, cuerpoTexto(telefono, t), "texto del bot"),
+      botones: (t, b) => mandarMeta(cred, cuerpoBotones(telefono, t, b), "botones del bot"),
+      pedirUbicacion: (t) => mandarMeta(cred, cuerpoUbicacion(telefono, t), "pedir ubicación del bot"),
     },
   });
 }

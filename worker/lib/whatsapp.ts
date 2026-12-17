@@ -54,35 +54,50 @@ export function credencialesMeta(env: Env, colmado: Colmado): CredencialesMeta |
 
 const soloDigitos = (numero: string) => numero.replace(/\D/g, "");
 
-async function enviarMeta(c: CredencialesMeta, cuerpo: Record<string, unknown>, etiqueta: string): Promise<boolean> {
+export type ResultadoMeta = { ok: boolean; id?: string; error?: string; reintentable?: boolean };
+
+/** DELYWA: envía y dice qué pasó (id de Meta o el motivo del rechazo), para guardarlo en el chat. */
+export async function mandarMeta(c: CredencialesMeta, cuerpo: Record<string, unknown>, etiqueta = "mensaje por Meta"): Promise<ResultadoMeta> {
   const res = await pedir(graphUrl(`${c.phoneNumberId}/messages`), {
     method: "POST",
     headers: { Authorization: `Bearer ${c.accessToken}`, "Content-Type": "application/json" },
     body: JSON.stringify({ messaging_product: "whatsapp", ...cuerpo }),
   }, etiqueta);
-  return !!res?.ok;
+  if (!res) return { ok: false, error: "Meta no respondió a tiempo", reintentable: true };
+  const j: any = await res.json().catch(() => ({}));
+  if (res.ok) return { ok: true, id: j?.messages?.[0]?.id };
+  const e = j?.error ?? {};
+  const motivo = [e.error_data?.details, e.message].filter(Boolean)[0] || `HTTP ${res.status}`;
+  console.error(`[whatsapp] ${etiqueta} rechazado por Meta: ${e.code ?? res.status} ${motivo}`);
+  return { ok: false, error: `${motivo}${e.code ? ` (código ${e.code})` : ""}`, reintentable: res.status >= 500 || res.status === 429 };
 }
 
+const enviarMeta = (c: CredencialesMeta, cuerpo: Record<string, unknown>, etiqueta: string) => mandarMeta(c, cuerpo, etiqueta).then((r) => r.ok);
+
+/** Cuerpos de mensaje de Meta (texto, botones, pedir ubicación), con la barrera de cuentas. */
+export const cuerpoTexto = (to: string, texto: string) => ({ to: soloDigitos(to), type: "text", text: { body: ocultarCuentas(texto) } });
+export const cuerpoBotones = (to: string, texto: string, botones: string[]) => ({
+  to: soloDigitos(to), type: "interactive",
+  interactive: {
+    type: "button", body: { text: ocultarCuentas(texto).slice(0, 1024) },
+    action: { buttons: botones.slice(0, 3).map((t, i) => ({ type: "reply", reply: { id: `op_${i}`, title: t.slice(0, 20) } })) },
+  },
+});
+export const cuerpoUbicacion = (to: string, texto: string) => ({
+  to: soloDigitos(to), type: "interactive",
+  interactive: { type: "location_request_message", body: { text: ocultarCuentas(texto).slice(0, 1024) }, action: { name: "send_location" } },
+});
+
 // DELYWA: todo texto que sale por WhatsApp pasa por la barrera de números de cuenta (política de Meta).
-export const enviarTextoMeta = (c: CredencialesMeta, to: string, texto: string) =>
-  enviarMeta(c, { to: soloDigitos(to), type: "text", text: { body: ocultarCuentas(texto) } }, "texto por Meta");
+export const enviarTextoMeta = (c: CredencialesMeta, to: string, texto: string) => enviarMeta(c, cuerpoTexto(to, texto), "texto por Meta");
 
 /** DELYWA fase 2: mensaje con hasta 3 botones de respuesta (WhatsApp corta el título a 20 letras). */
 export const enviarBotonesMeta = (c: CredencialesMeta, to: string, texto: string, botones: string[]) =>
-  enviarMeta(c, {
-    to: soloDigitos(to), type: "interactive",
-    interactive: {
-      type: "button", body: { text: ocultarCuentas(texto).slice(0, 1024) },
-      action: { buttons: botones.slice(0, 3).map((t, i) => ({ type: "reply", reply: { id: `op_${i}`, title: t.slice(0, 20) } })) },
-    },
-  }, "botones por Meta");
+  enviarMeta(c, cuerpoBotones(to, texto, botones), "botones por Meta");
 
 /** DELYWA fase 2: mensaje con el botón nativo «Enviar ubicación» de WhatsApp. */
 export const enviarPedirUbicacionMeta = (c: CredencialesMeta, to: string, texto: string) =>
-  enviarMeta(c, {
-    to: soloDigitos(to), type: "interactive",
-    interactive: { type: "location_request_message", body: { text: ocultarCuentas(texto).slice(0, 1024) }, action: { name: "send_location" } },
-  }, "pedir ubicación por Meta");
+  enviarMeta(c, cuerpoUbicacion(to, texto), "pedir ubicación por Meta");
 
 /** Plantilla aprobada de Meta: es lo único que se puede enviar fuera de la ventana de 24 horas. */
 export const enviarPlantillaMeta = (c: CredencialesMeta, to: string, nombre: string, idioma: string, parametros: string[]) =>

@@ -12,6 +12,9 @@ import { pausas } from "../routes/webhooks";
 let t: Awaited<ReturnType<typeof createTestApp>>;
 let negocio: any;
 let salientes: Array<{ url: string; body: any }> = [];
+/** Respuesta de Meta para el próximo envío (para simular rechazos). */
+let respuestasMeta: Array<{ status: number; body: unknown }> = [];
+let idsMeta = 0;
 const fetchOriginal = http.fetch;
 const crearOriginal = ia.crear;
 const pausaOriginal = { ...pausas };
@@ -54,7 +57,8 @@ beforeAll(async () => {
   ia.crear = () => { throw new Error("No debe usar OpenAI"); };
   http.fetch = async (url, init) => {
     salientes.push({ url, body: init?.body ? JSON.parse(String(init.body)) : null });
-    return new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } });
+    const r = respuestasMeta.shift() ?? { status: 200, body: { messages: [{ id: `wamid.out${++idsMeta}` }] } };
+    return new Response(JSON.stringify(r.body), { status: r.status, headers: { "Content-Type": "application/json" } });
   };
 }, 60_000);
 afterAll(async () => { http.fetch = fetchOriginal; ia.crear = crearOriginal; Object.assign(pausas, pausaOriginal); await t?.dispose(); });
@@ -144,6 +148,35 @@ describe("WhatsApp con el bot por pasos (sin OpenAI)", () => {
     await recibir(texto("buenas, quiero un pan"), tel);
     [conv] = await t.db.select().from(whatsappConversaciones).where(eq(whatsappConversaciones.clienteWhatsapp, tel));
     expect(conv.noContactar).toBe(false);
+  });
+
+  it("si Meta rechaza el envío, en Chats queda «no le llegó» con el motivo; si falla de su lado, se reintenta", async () => {
+    const tel = "18095550307";
+    respuestasMeta = [{ status: 400, body: { error: { message: "(#131030) Recipient phone number not in allowed list", code: 131030 } } }];
+    await recibir(texto("hola"), tel);
+    const [conv] = await t.db.select().from(whatsappConversaciones).where(eq(whatsappConversaciones.clienteWhatsapp, tel));
+    let [m] = (await t.db.select().from(whatsappMensajes).where(eq(whatsappMensajes.conversacionId, conv.id))).filter((x) => x.rol === "assistant");
+    expect(m).toMatchObject({ estadoEnvio: "fallido" });
+    expect(m.errorEnvio).toContain("131030");
+
+    salientes = [];
+    respuestasMeta = [{ status: 500, body: { error: { message: "Service temporarily unavailable", code: 2 } } }];
+    await recibir(texto("2 panes"), tel);
+    expect(salientes.length).toBeGreaterThanOrEqual(2); // el primero falló y se reintentó
+    const ultimos = (await t.db.select().from(whatsappMensajes).where(eq(whatsappMensajes.conversacionId, conv.id))).filter((x) => x.rol === "assistant");
+    m = ultimos[ultimos.length - 1];
+    expect(m).toMatchObject({ estadoEnvio: "enviado" });
+    expect(m.metaId).toMatch(/^wamid\.out/);
+
+    // Meta avisa después que no lo pudo entregar: queda en el mensaje.
+    const aviso = JSON.stringify({ object: "whatsapp_business_account", entry: [{ changes: [{ field: "messages", value: {
+      metadata: { phone_number_id: "PN-PASOS" }, statuses: [{ id: m.metaId, status: "failed", errors: [{ code: 131049, title: "Not delivered" }] }],
+    } }] }] });
+    const r = await t.client().raw("POST", "/api/webhook/whatsapp", aviso, { "Content-Type": "application/json", "x-hub-signature-256": await firmar(aviso) });
+    expect(r.status).toBe(200);
+    const [despues] = await t.db.select().from(whatsappMensajes).where(eq(whatsappMensajes.id, m.id));
+    expect(despues).toMatchObject({ estadoEnvio: "fallido" });
+    expect(despues.errorEnvio).toContain("131049");
   });
 
   it("el dueño elige el bot; «Con OpenAI» pide la llave primero", async () => {
