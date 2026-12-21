@@ -59,7 +59,7 @@
     "drizzle-zod": "^0.8.3",
     "embla-carousel-react": "^8.6.0",
     "framer-motion": "^15.0.2",
-    "hono": "^4.9.0",
+    "hono": "^5.0.3",
     "html2canvas": "^1.4.1",
     "input-otp": "^1.4.2",
     "jspdf": "^4.0.0",
