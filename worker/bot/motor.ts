@@ -375,8 +375,8 @@ async function noEntendido(c: Contexto, texto: string): Promise<Respuesta> {
   await c.db.insert(botNoEntendidos).values({ colmadoId: c.colmado.id, texto: texto.slice(0, 300) }).catch(() => undefined);
   const algo = productosDe(c.sesion).length > 0;
   return { texto: algo
-    ? "Perdona, no te entendí bien 🙏 ¿Quieres agregar algo más o eso es todo?"
-    : "Perdona, no te entendí bien 🙏 Escríbeme lo que necesitas, por ejemplo: «2 libras de arroz y un aceite».",
+    ? "Disculpa, no te entendí bien 😅 ¿Quieres agregar algo más a tu pedido, o eso es todo?"
+    : "Disculpa, no te entendí bien 😅 Con gusto te ayudo: escríbeme lo que necesitas, por ejemplo «2 libras de arroz y un aceite». También puedes preguntarme el horario o si hacemos delivery.",
     opciones: algo ? [{ texto: "Eso es todo" }] : undefined };
 }
 
@@ -742,7 +742,10 @@ async function responder(c: Contexto, entradaOriginal: Entrada, textoOriginal: s
       if (I.esSaludo(texto)) {
         await guardarSesion(c, { estadoConversacion: "tomando_pedido" });
         const repetir = primera && !hayAnotado && c.aparatoConocido && (await ultimoPedido(c)).length > 0;
-        return [{ texto: primera ? `${saludo}\n¿En qué te puedo ayudar?` : hayAnotado ? "¿Algo más para tu pedido?" : "¿Qué te gustaría pedir?", opciones: repetir ? [BOTON_REPETIR] : undefined }];
+        // DELYWA: si vuelve a saludar a mitad de la conversación, se le contesta con el mismo cariño.
+        return [{ texto: primera ? `${saludo}\n¿En qué te puedo ayudar?`
+          : hayAnotado ? "¡Hola de nuevo! 😊 Sigo con tu pedido. ¿Algo más para tu pedido?"
+          : "¡Hola de nuevo! 😊 ¿Qué te gustaría pedir?", opciones: repetir ? [BOTON_REPETIR] : undefined }];
       }
       // Qué quiere con este mensaje (pedido, precio, fiado, pago, quitar…), con el habla dominicana.
       const jergaLeer = await jergaParaLeer(c);

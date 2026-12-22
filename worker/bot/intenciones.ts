@@ -9,7 +9,9 @@ const contiene = (t: string, lista: string[]) => { const x = ` ${limpio(t)} `; r
 
 export function esSaludo(t: string): boolean {
   return es(t, ["hola", "holaa", "holi", "buenas", "buenos dias", "buen dia", "buenas tardes", "buenas noches", "saludos", "klk", "que lo que", "q lo q",
-    "dime", "hey", "epa", "alo", "hola buenas", "hola buenos dias", "hola buenas tardes", "hola buenas noches", "buenas como esta", "buenas como estan", "saludos buenas"]);
+    "dime", "hey", "epa", "alo", "hola buenas", "hola buenos dias", "hola buenas tardes", "hola buenas noches", "buenas como esta", "buenas como estan", "saludos buenas",
+    // DELYWA: también en inglés (clientes de EE. UU. y Puerto Rico) y con «qué tal».
+    "hello", "hi", "hii", "hey there", "hello there", "good morning", "good afternoon", "good evening", "hola que tal", "buenas que tal", "hola como estas", "hola como estan"]);
 }
 
 export function esAfirmativo(t: string): boolean {

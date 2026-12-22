@@ -191,6 +191,15 @@ describe("WhatsApp con el bot por pasos (sin OpenAI)", () => {
     expect(todo()).toMatch(/👋/);
   });
 
+  it("«Hello» a mitad de la conversación es un saludo, no un «no te entendí»", async () => {
+    const tel = "18095550309";
+    await recibir(texto("hola"), tel);
+    salientes = [];
+    await recibir(texto("Hello"), tel);
+    expect(todo()).toMatch(/Hola de nuevo/);
+    expect(todo()).not.toMatch(/no te entendí/);
+  });
+
   it("el dueño elige el bot; «Con OpenAI» pide la llave primero", async () => {
     const { createUser } = await import("../storage/users");
     const dueno = await createUser(t.db, { idPrefix: "owner", email: "dueno-pasos@delywa.test", password: "dueno1234", firstName: "Dora", role: "colmado_owner", colmadoId: negocio.id });
