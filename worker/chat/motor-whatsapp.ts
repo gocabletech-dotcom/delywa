@@ -400,25 +400,9 @@ export function registrarWebhooks(app: AppLike): void {
                     const text = message.text.body.trim();
                     const textLower = text.toLowerCase();
                     
-                    // Check 24h window - if last message was more than 23h 50min ago, don't auto-respond
-                    // This forces a window reset when customer sends their next message
-                    const WINDOW_LIMIT_MS = 23 * 60 * 60 * 1000 + 50 * 60 * 1000; // 23h 50min in milliseconds
-                    const now = new Date();
-                    const lastMessageTime = conversacion.ultimoMensaje ? new Date(conversacion.ultimoMensaje) : null;
-                    
-                    if (lastMessageTime) {
-                      const timeSinceLastMessage = now.getTime() - lastMessageTime.getTime();
-                      
-                      if (timeSinceLastMessage > WINDOW_LIMIT_MS) {
-                        // Near 24h window expiry - save message but don't respond
-                        // Wait for customer to send another message to reset the window
-                        // addMensaje already updates ultimoMensaje timestamp, resetting the window
-                        await storage.addMensaje(conversacion.id, "user", text);
-                        
-                        console.log(`24h window near expiry for ${from} - saved message but not responding. Last message was ${Math.round(timeSinceLastMessage / 60000)} minutes ago.`);
-                        continue;
-                      }
-                    }
+                    // DELYWA: el mensaje que acaba de escribir el cliente abre una ventana nueva de 24 horas en Meta,
+                    // así que el bot siempre puede contestarlo. (Antes, si la conversación llevaba más de ~24 horas
+                    // quieta, el primer mensaje se guardaba sin respuesta.)
 
                     // ============ BAJA: EL CLIENTE NO QUIERE MÁS MENSAJES (fase 3) ============
                     // DELYWA: política de Meta. Se respeta y el panel ya no deja escribirle hasta que vuelva a escribir.

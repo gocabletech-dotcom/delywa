@@ -179,6 +179,18 @@ describe("WhatsApp con el bot por pasos (sin OpenAI)", () => {
     expect(despues.errorEnvio).toContain("131049");
   });
 
+  it("una conversación quieta por días: el primer mensaje nuevo sí se contesta", async () => {
+    const tel = "18095550308";
+    await recibir(texto("hola"), tel);
+    const [conv] = await t.db.select().from(whatsappConversaciones).where(eq(whatsappConversaciones.clienteWhatsapp, tel));
+    await t.db.update(whatsappConversaciones).set({ ultimoMensaje: new Date(Date.now() - 5 * 86_400_000) }).where(eq(whatsappConversaciones.id, conv.id));
+    await t.db.update(whatsappBotSesiones).set({ fechaUltimaActividad: new Date(Date.now() - 5 * 86_400_000) }).where(eq(whatsappBotSesiones.conversacionId, conv.id));
+    salientes = [];
+    await recibir(texto("Hola"), tel);
+    expect(salientes.length, "el bot no contestó").toBeGreaterThan(0);
+    expect(todo()).toMatch(/👋/);
+  });
+
   it("el dueño elige el bot; «Con OpenAI» pide la llave primero", async () => {
     const { createUser } = await import("../storage/users");
     const dueno = await createUser(t.db, { idPrefix: "owner", email: "dueno-pasos@delywa.test", password: "dueno1234", firstName: "Dora", role: "colmado_owner", colmadoId: negocio.id });
