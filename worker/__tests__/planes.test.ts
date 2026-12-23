@@ -26,7 +26,7 @@ beforeAll(async () => {
   idTrial = todos.find((p) => p.slug === "trial")!.id;
   idColmado = todos.find((p) => p.slug === "basico")!.id;
   idFull = todos.find((p) => p.slug === "profesional")!.id;
-  [negocio] = await t.db.insert(colmados).values({ nombre: "Colmado Plan", slug: "colmado-plan", whatsappNumero: "18094550001", direccion: "Calle 1", planId: idColmado }).returning();
+  [negocio] = await t.db.insert(colmados).values({ nombre: "Colmado Plan", slug: "colmado-plan", whatsappNumero: "18094550001", direccion: "Calle 1", planId: idColmado, horaCierre: "23:59" }).returning();
   [sucursal] = await t.db.insert(colmados).values({ nombre: "Plan Norte", slug: "plan-norte", whatsappNumero: "18094550002", direccion: "Calle 2", planId: idTrial, negocioPrincipalId: negocio.id }).returning();
   const d = await createUser(t.db, { idPrefix: "owner", email: "plan@delywa.test", password: "plan-clave-123", firstName: "Pepe", role: "colmado_owner", colmadoId: negocio.id });
   await t.db.update(colmados).set({ ownerUserId: d.id }).where(eq(colmados.id, negocio.id));

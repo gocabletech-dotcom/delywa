@@ -264,6 +264,8 @@ describe("fusionar, pickup, vuelto y borrado", () => {
     const res = await operador.request("PATCH", `/api/pedidos/${p.id}/cambiar-a-pickup`);
     expect(res.json).toMatchObject({ tipoEntrega: "pickup", total: "150.00", totalConfirmado: "150.00", costoDeliveryAplicado: "0.00", vueltoEntregado: "350.00" });
     expect(res.json.clienteUbicacion).toBe("Recoger en Av. Duarte 1");
+    // Por WhatsApp no se manda el aviso del cambio (cada mensaje cuesta).
+    expect((await t.db.select().from(whatsappMensajes)).some((m) => m.contenido.includes("para recoger"))).toBe(false);
     expect((await operador.request("PATCH", `/api/pedidos/${p.id}/cambiar-a-pickup`)).json.reason).toBe("ya_pickup");
     expect((await operador.request("PATCH", `/api/pedidos/${p.id}/estado`, { estado: "en_camino" })).json.reason).toBe("pedido_pickup");
   });

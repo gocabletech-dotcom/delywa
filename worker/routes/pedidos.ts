@@ -419,7 +419,8 @@ pedidoRoutes.patch("/api/pedidos/:id/cambiar-a-pickup", requireAuth, async (c) =
   if (colmado) {
     const simbolo = await moneda(db, colmado);
     const mensaje = `🏪 Tu pedido #${actualizado.id} ahora será *para recoger en el negocio*.\n\nEl cargo de delivery fue eliminado. Nuevo total: *${simbolo}${num(actualizado.totalConfirmado ?? actualizado.total).toLocaleString("es-DO")}*.\n\nTe avisaremos cuando esté listo.`;
-    await notificarCliente(c.env, db, colmado, actualizado, mensaje, { chatWeb: true });
+    // Por WhatsApp no: cada mensaje cuesta y el cliente ya tiene su confirmación. En el chat web sí (gratis).
+    await notificarCliente(c.env, db, colmado, actualizado, mensaje, { chatWeb: true, whatsapp: false });
   }
   return c.json(actualizado);
 });
@@ -438,7 +439,8 @@ pedidoRoutes.patch("/api/pedidos/:id/confirmar-pago", requireAuth, async (c) => 
     ? productos.map((p: any) => (p.monto ? `• ${p.nombre || p.name} (${simbolo}${p.monto})` : p.cantidad ? `• ${p.cantidad}x ${p.nombre || p.name}` : `• ${p.nombre || p.name}`)).join("\n")
     : String(pedido.productos);
   const mensaje = `✅ *¡Recibimos tu pago!*\n\n📝 *Tu pedido #${pedido.id}:*\n${lista}\n\n💰 *Total: ${simbolo}${num(pedido.totalConfirmado || pedido.total)}*\n🏦 Pago: Transferencia aprobada ✅\n\n¡Gracias! Te avisamos cuando vaya en camino 🛵`;
-  await notificarCliente(c.env, db, colmado, pedido, mensaje, { estadoChat: "finalizado" });
+  // Por WhatsApp no (cada mensaje cuesta); en el chat web sí (gratis).
+  await notificarCliente(c.env, db, colmado, pedido, mensaje, { estadoChat: "finalizado", whatsapp: false });
   await avisarNegocio(c.env, pedido.colmadoId, ["pedidos"]);
   return c.json({ success: true, message: "Pago aprobado: el pedido ya se puede entregar" });
 });
