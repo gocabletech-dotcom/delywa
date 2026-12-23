@@ -14,7 +14,7 @@ import { soloDigitos } from "../lib/telefono";
 import { credencialesMeta, graphUrl, http } from "../lib/whatsapp";
 import { getColmado, isOwnerOfColmado, updateColmadoWhatsappConfig } from "../storage/colmados";
 import { formularioDe, modoBotWhatsApp } from "../bot/whatsapp";
-import { crearFormularioPedido } from "../bot/formulario";
+import { crearFormularioPedido, VERSION_FORMULARIO } from "../bot/formulario";
 import { llaveOpenAI } from "../lib/integraciones";
 import { GRATIS_POR_MES, TARIFA_SERVICIO_USD, tarifaPorMensaje } from "../lib/politica-meta";
 
@@ -111,7 +111,7 @@ whatsappRoutes.post("/api/colmados/:id/formulario-whatsapp", requireAuth, async 
   if (!cred) return c.json({ error: "El negocio no tiene WhatsApp conectado." }, 400);
   const f = await crearFormularioPedido(cred, wabaId, r.colmado.nombre);
   if (!f.ok) return c.json({ error: `Meta no creó el formulario: ${f.error}` }, 502);
-  Object.assign(tec, { wabaId, flowPedidoId: f.flowId, formularioPedido: true });
+  Object.assign(tec, { wabaId, flowPedidoId: f.flowId, flowPedidoVersion: VERSION_FORMULARIO, formularioPedido: true });
   await r.db.update(colmados).set({ tecnologiasHabilitadas: tec }).where(eq(colmados.id, r.colmado.id));
   return c.json({ flowId: f.flowId, activo: true });
 });
@@ -221,7 +221,7 @@ whatsappRoutes.post("/api/whatsapp/oauth/callback", requireAuth, async (c) => {
     const [actual] = await r.db.select().from(colmados).where(eq(colmados.id, r.colmado.id));
     const tec = { ...((actual?.tecnologiasHabilitadas as any) || {}), wabaId };
     const f = await crearFormularioPedido({ accessToken }, wabaId, r.colmado.nombre);
-    if (f.ok) { tec.flowPedidoId = f.flowId; tec.formularioPedido = true; }
+    if (f.ok) { tec.flowPedidoId = f.flowId; tec.flowPedidoVersion = VERSION_FORMULARIO; tec.formularioPedido = true; }
     else avisos.push(`No se pudo crear el formulario de pedido: ${f.error.slice(0, 200)}. Se puede crear después en la página WhatsApp.`);
     await r.db.update(colmados).set({ tecnologiasHabilitadas: tec }).where(eq(colmados.id, r.colmado.id));
   }

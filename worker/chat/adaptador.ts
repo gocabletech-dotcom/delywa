@@ -19,7 +19,7 @@ import type { Db } from "../db";
 import { enviarWhatsApp, urlPublica } from "../lib/mensajeria";
 import { credencialesMeta, cuerpoBotones, cuerpoTexto, cuerpoUbicacion, enviarPlantillaMeta, enviarTextoMeta, graphUrl, http, mandarMeta } from "../lib/whatsapp";
 import { atenderConFormulario, atenderWhatsApp, formularioDe, modoBotWhatsApp, recibirFormulario, type ModoBot } from "../bot/whatsapp";
-import { cuerpoFormulario, leerRespuestaFormulario } from "../bot/formulario";
+import { crearFormularioPedido, cuerpoFormulario, leerRespuestaFormulario, VERSION_FORMULARIO } from "../bot/formulario";
 import { anotarNotaDeVoz, type Entrada } from "../bot/motor";
 import { iaDisponible, transcribir } from "../bot/ia";
 import { tieneFuncion } from "../lib/plan";
@@ -543,9 +543,22 @@ export function atenderConPasos(colmado: any, conversacion: any, telefono: strin
 
 /** DELYWA: si el negocio tiene el formulario y este mensaje empieza un pedido, se contesta con el formulario. */
 export async function intentarFormulario(colmado: any, conversacion: any, telefono: string, texto: string, cred: { phoneNumberId: string; accessToken: string }): Promise<boolean> {
-  const flowId = formularioDe(colmado);
+  let flowId = formularioDe(colmado);
   if (!flowId) return false;
+  flowId = await formularioAlDia(colmado, cred.accessToken, flowId);
   return atenderConFormulario({ ...baseWhatsApp(colmado, conversacion, telefono, cred), texto, flowId });
+}
+
+/** DELYWA: si el formulario del negocio es de una versión vieja, se crea el nuevo en Meta (una vez) y se usa ese. */
+async function formularioAlDia(colmado: any, accessToken: string, flowId: string): Promise<string> {
+  const tec = { ...((colmado.tecnologiasHabilitadas as any) || {}) };
+  if (Number(tec.flowPedidoVersion || 1) >= VERSION_FORMULARIO || !tec.wabaId) return flowId;
+  const f = await crearFormularioPedido({ accessToken }, String(tec.wabaId), colmado.nombre);
+  if (!f.ok) { console.error("[formulario] No se pudo actualizar:", f.error); return flowId; }
+  Object.assign(tec, { flowPedidoId: f.flowId, flowPedidoVersion: VERSION_FORMULARIO });
+  await ctx().db.update(colmados).set({ tecnologiasHabilitadas: tec }).where(eq(colmados.id, colmado.id));
+  colmado.tecnologiasHabilitadas = tec;
+  return f.flowId;
 }
 
 /** DELYWA: llegó el formulario lleno (aviso nfm_reply). false si no es un formulario de pedido. */

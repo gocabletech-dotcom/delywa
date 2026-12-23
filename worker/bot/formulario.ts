@@ -7,6 +7,9 @@ import type { Pago } from "./entender";
 
 export const PANTALLA = "PEDIDO";
 
+/** Súbelo cuando cambie el formulario: los negocios con uno viejo lo vuelven a crear solos. */
+export const VERSION_FORMULARIO = 2;
+
 /** El formulario (Flow JSON). Una sola pantalla: menos toques para el cliente. */
 export function flowJsonPedido(): Record<string, unknown> {
   return {
@@ -28,11 +31,17 @@ export function flowJsonPedido(): Record<string, unknown> {
               "helper-text": "Escribe todo, por ejemplo: 2 libras de arroz, 1 aceite, 1 funda de pan" },
             { type: "RadioButtonsGroup", name: "entrega", label: "¿A dónde te lo llevamos?", required: true,
               "data-source": [{ id: "casa", title: "A mi casa (la de siempre)" }, { id: "otra", title: "A otra dirección" }] },
-            { type: "TextArea", name: "direccion", label: "Dirección (si es otra)", required: false, "max-length": 300,
-              "helper-text": "Calle, número, sector y una referencia" },
+            // Meta corta las etiquetas de más de 20 letras: lo largo va en helper-text.
+            { type: "If", condition: "${form.entrega} == 'otra'", then: [
+              { type: "TextArea", name: "direccion", label: "Dirección", required: true, "max-length": 300,
+                "helper-text": "Calle, número, sector y una referencia" },
+            ] },
             { type: "RadioButtonsGroup", name: "pago", label: "¿Cómo pagas?", required: true,
               "data-source": [{ id: "efectivo", title: "Efectivo" }, { id: "tarjeta", title: "Tarjeta" }, { id: "transferencia", title: "Transferencia" }] },
-            { type: "TextInput", name: "monto", label: "Si es efectivo, ¿con cuánto pagas?", "input-type": "number", required: false },
+            { type: "If", condition: "${form.pago} == 'efectivo'", then: [
+              { type: "TextInput", name: "monto", label: "¿Con cuánto pagas?", "input-type": "number", required: false,
+                "helper-text": "Para llevarte la devuelta. Ej.: 500, 1000" },
+            ] },
             { type: "TextBody", text: "El colmado revisa tu pedido y te confirma el total por aquí." },
             { type: "Footer", label: "Enviar pedido", "on-click-action": { name: "complete", payload: {
               productos: "${form.productos}", entrega: "${form.entrega}", direccion: "${form.direccion}", pago: "${form.pago}", monto: "${form.monto}",

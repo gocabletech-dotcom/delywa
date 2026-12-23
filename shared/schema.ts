@@ -258,7 +258,7 @@ export const colmados = sqliteTable("colmados", {
   // Technology flags: which channels/integrations are enabled for this colmado
   tecnologiasHabilitadas: text("tecnologias_habilitadas", { mode: "json" })
     /** botWhatsapp (DELYWA fase 2): «pasos» = bot por pasos del chat web (sin OpenAI); «openai» = bot anterior. Sin valor: por pasos si no hay llave de OpenAI. */
-    .$type<{ meta?: boolean; link_pedido?: boolean; botWhatsapp?: "pasos" | "openai"; avisoEnCamino?: boolean; wabaId?: string; flowPedidoId?: string; formularioPedido?: boolean }>()
+    .$type<{ meta?: boolean; link_pedido?: boolean; botWhatsapp?: "pasos" | "openai"; avisoEnCamino?: boolean; wabaId?: string; flowPedidoId?: string; flowPedidoVersion?: number; formularioPedido?: boolean }>()
     .default({}),
   // Custom system prompt set by the colmado owner (overrides global default when non-empty)
   botPromptCustom: text("bot_prompt_custom"),

@@ -1,6 +1,7 @@
 // @vitest-environment node
 // Fase 2: el bot por pasos del chat web atiende WhatsApp. D1 local en memoria, WhatsApp simulado,
 // sin OpenAI: si el bot llamara a OpenAI la prueba falla. Nunca se toca la base real.
+import { flowJsonPedido, VERSION_FORMULARIO } from "../bot/formulario";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { colmados, metodosPago, pedidos, whatsappBotSesiones, whatsappConversaciones, whatsappMensajes } from "@shared/schema";
@@ -293,6 +294,26 @@ describe("WhatsApp con el bot por pasos (sin OpenAI)", () => {
       expect(pedido, todo()).toMatchObject({ metodoPago: "efectivo" });
     });
 
+    it("un formulario de versión vieja se vuelve a crear solo en Meta y se manda el nuevo", async () => {
+      const tel = "18095550408";
+      await t.db.update(colmados).set({ tecnologiasHabilitadas: { meta: true, wabaId: "WABA-PRUEBA", flowPedidoId: "FLOW-VIEJO", formularioPedido: true } }).where(eq(colmados.id, negocio.id));
+      salientes = [];
+      await recibir(texto("hola"), tel);
+      const flow = salientes.find((x) => x.body?.interactive?.type === "flow");
+      expect(flow?.body.interactive.action.parameters.flow_id).toBe("FLOW-PRUEBA");
+      const [n] = await t.db.select().from(colmados).where(eq(colmados.id, negocio.id));
+      expect((n.tecnologiasHabilitadas as any).flowPedidoVersion).toBe(VERSION_FORMULARIO);
+    });
+
+    it("el formulario: etiquetas cortas (Meta corta a 20 letras), dirección y devuelta solo cuando hacen falta", () => {
+      const txt = JSON.stringify(flowJsonPedido());
+      expect(txt).toContain("${form.pago} == 'efectivo'");
+      expect(txt).toContain("${form.entrega} == 'otra'");
+      const etiquetas = [...txt.matchAll(/"type":"Text(?:Input|Area)","name":"\w+","label":"([^"]+)"/g)].map((m) => m[1]);
+      expect(etiquetas.length).toBe(3);
+      for (const e of etiquetas) expect(e.length).toBeLessThanOrEqual(20);
+    });
+
     it("después de un pedido entregado, «Buenas noches» manda el formulario", async () => {
       const tel = "18095550407";
       await t.db.update(colmados).set({ tecnologiasHabilitadas: { meta: true, wabaId: "WABA-PRUEBA", flowPedidoId: "FLOW-PRUEBA", formularioPedido: true, avisoEnCamino: false } }).where(eq(colmados.id, negocio.id));
@@ -301,7 +322,7 @@ describe("WhatsApp con el bot por pasos (sin OpenAI)", () => {
       await t.db.update(pedidos).set({ estado: "entregado" }).where(eq(pedidos.id, pedido.id));
       salientes = [];
       await recibir(texto("Buenas noches"), tel);
-      expect(salientes[0]?.body?.interactive?.type).toBe("flow");
+      expect(salientes.some((x) => x.body?.interactive?.type === "flow")).toBe(true);
     });
 
     it("se puede apagar: entonces contesta el bot por pasos", async () => {
