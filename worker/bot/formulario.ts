@@ -8,7 +8,7 @@ import type { Pago } from "./entender";
 export const PANTALLA = "PEDIDO";
 
 /** Súbelo cuando cambie el formulario: los negocios con uno viejo lo vuelven a crear solos. */
-export const VERSION_FORMULARIO = 2;
+export const VERSION_FORMULARIO = 3;
 
 /** El formulario (Flow JSON). Una sola pantalla: menos toques para el cliente. */
 export function flowJsonPedido(): Record<string, unknown> {
@@ -39,8 +39,8 @@ export function flowJsonPedido(): Record<string, unknown> {
             { type: "RadioButtonsGroup", name: "pago", label: "¿Cómo pagas?", required: true,
               "data-source": [{ id: "efectivo", title: "Efectivo" }, { id: "tarjeta", title: "Tarjeta" }, { id: "transferencia", title: "Transferencia" }] },
             { type: "If", condition: "${form.pago} == 'efectivo'", then: [
-              { type: "TextInput", name: "monto", label: "¿Con cuánto pagas?", "input-type": "number", required: false,
-                "helper-text": "Para llevarte la devuelta. Ej.: 500, 1000" },
+              { type: "TextInput", name: "monto", label: "Devuelta de:", "input-type": "number", required: false,
+                "helper-text": "El billete con que pagas. Ej.: 500, 1000" },
             ] },
             { type: "TextBody", text: "El colmado revisa tu pedido y te confirma el total por aquí." },
             { type: "Footer", label: "Enviar pedido", "on-click-action": { name: "complete", payload: {
