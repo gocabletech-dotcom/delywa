@@ -230,7 +230,7 @@ function BotWhatsApp({ colmadoId }: { colmadoId: number }) {
   );
 }
 
-type Uso = { enviados: number; fallidos: number; costoUsd: number; pedidos: number; porPedido: number | null; avisoEnCamino: boolean; tarifas: { restoLatinoamerica: number }; gratisPorMes: number; gratisRestantes: number };
+type Uso = { formulario: { creado: boolean; activo: boolean; tieneCuenta: boolean }; enviados: number; fallidos: number; costoUsd: number; pedidos: number; porPedido: number | null; avisoEnCamino: boolean; tarifas: { restoLatinoamerica: number }; gratisPorMes: number; gratisRestantes: number };
 
 /** DELYWA: cuántos mensajes de WhatsApp salieron este mes y cuánto cobra Meta, más qué avisos se mandan. */
 function UsoWhatsApp({ colmadoId }: { colmadoId: number }) {
@@ -255,10 +255,48 @@ function UsoWhatsApp({ colmadoId }: { colmadoId: number }) {
         <div className="text-gray-600">{data.pedidos} pedidos{data.porPedido ? ` · unos ${data.porPedido} mensajes por pedido` : ""}{data.fallidos ? ` · ${data.fallidos} no llegaron` : ""}</div>
         <div className="text-xs text-gray-500">Meta regala {data.gratisPorMes} mensajes al mes por número; después cobra cada mensaje al cliente (unos US${data.tarifas.restoLatinoamerica} en RD). Lo que escribe el cliente y el chat web son gratis.</div>
       </div>
+      <FormularioPedido colmadoId={colmadoId} estado={data.formulario} />
       <label className="flex items-center justify-between gap-3 p-3 rounded-lg border border-gray-200 bg-white text-sm min-w-0">
         <span className="min-w-0">Avisar «Tu pedido va en camino» por WhatsApp<br /><span className="text-xs text-gray-500">Es 1 mensaje más por pedido. El aviso de «entregado» ya no se manda por WhatsApp.</span></span>
         <Switch checked={data.avisoEnCamino} onCheckedChange={cambiarEnCamino} data-testid="switch-aviso-en-camino" />
       </label>
+    </div>
+  );
+}
+
+/** DELYWA: formulario de pedido dentro de WhatsApp (2 mensajes por pedido). */
+function FormularioPedido({ colmadoId, estado }: { colmadoId: number; estado: Uso["formulario"] }) {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  const [creando, setCreando] = useState(false);
+  const refrescar = () => queryClient.invalidateQueries({ queryKey: ["whatsapp-uso", colmadoId] });
+  const crear = async () => {
+    setCreando(true);
+    try {
+      const r = await fetch(`/api/colmados/${colmadoId}/formulario-whatsapp`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) toast({ title: "No se creó el formulario", description: j.error || "Intenta de nuevo", variant: "destructive" });
+      else toast({ title: "Formulario de pedido creado", description: "Ya los clientes pueden pedir llenando el formulario." });
+      refrescar();
+    } finally { setCreando(false); }
+  };
+  const cambiar = async (activo: boolean) => {
+    const r = await fetch(`/api/colmados/${colmadoId}/formulario-whatsapp`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ activo }) });
+    if (!r.ok) { toast({ title: "No se cambió", variant: "destructive" }); return; }
+    refrescar();
+  };
+  return (
+    <div className="p-3 rounded-lg border border-gray-200 bg-white text-sm space-y-2 min-w-0" data-testid="formulario-pedido">
+      <div className="flex items-center justify-between gap-3 min-w-0">
+        <span className="min-w-0"><b>Formulario de pedido</b><br /><span className="text-xs text-gray-500">El cliente llena productos, dirección y pago de una vez. Un pedido gasta unos 2 mensajes en vez de 7.</span></span>
+        {estado.creado && <Switch checked={estado.activo} onCheckedChange={cambiar} data-testid="switch-formulario" />}
+      </div>
+      {!estado.creado && (
+        <Button size="sm" onClick={crear} disabled={creando} data-testid="crear-formulario">
+          {creando ? "Creando…" : "Crear formulario en WhatsApp"}
+        </Button>
+      )}
+      {estado.creado && <Button size="sm" variant="outline" onClick={crear} disabled={creando}>{creando ? "Creando…" : "Volver a crear"}</Button>}
     </div>
   );
 }

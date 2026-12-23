@@ -11,9 +11,10 @@ import { requireAuth } from "../lib/auth";
 import { timingSafeEqual } from "../lib/password";
 import { urlPublica } from "../lib/mensajeria";
 import { soloDigitos } from "../lib/telefono";
-import { graphUrl, http } from "../lib/whatsapp";
+import { credencialesMeta, graphUrl, http } from "../lib/whatsapp";
 import { getColmado, isOwnerOfColmado, updateColmadoWhatsappConfig } from "../storage/colmados";
-import { modoBotWhatsApp } from "../bot/whatsapp";
+import { formularioDe, modoBotWhatsApp } from "../bot/whatsapp";
+import { crearFormularioPedido } from "../bot/formulario";
 import { llaveOpenAI } from "../lib/integraciones";
 import { GRATIS_POR_MES, TARIFA_SERVICIO_USD, tarifaPorMensaje } from "../lib/politica-meta";
 
@@ -90,7 +91,40 @@ whatsappRoutes.get("/api/colmados/:id/whatsapp-uso", requireAuth, async (c) => {
     pedidos: Number(pedidos || 0), porPedido: pedidos ? Math.round((enviados / Number(pedidos)) * 10) / 10 : null,
     tarifas: TARIFA_SERVICIO_USD, gratisPorMes: GRATIS_POR_MES, gratisRestantes: Math.max(0, GRATIS_POR_MES - enviados),
     avisoEnCamino: (r.colmado.tecnologiasHabilitadas as any)?.avisoEnCamino !== false,
+    formulario: {
+      creado: Boolean((r.colmado.tecnologiasHabilitadas as any)?.flowPedidoId),
+      activo: Boolean(formularioDe(r.colmado)),
+      tieneCuenta: Boolean((r.colmado.tecnologiasHabilitadas as any)?.wabaId),
+    },
   });
+});
+
+// DELYWA: crear (o volver a crear) el formulario de pedido en la cuenta de WhatsApp del negocio.
+whatsappRoutes.post("/api/colmados/:id/formulario-whatsapp", requireAuth, async (c) => {
+  const r = await negocioConfigurable(c, Number(c.req.param("id")));
+  if ("error" in r) return r.error;
+  const tec = { ...((r.colmado.tecnologiasHabilitadas as any) || {}) };
+  const body = await cuerpo(c);
+  const wabaId = typeof body.wabaId === "string" && /^\d{5,30}$/.test(body.wabaId) ? body.wabaId : String(tec.wabaId || "");
+  if (!wabaId) return c.json({ error: "Falta la cuenta de WhatsApp (WABA) del negocio. Vuelve a conectar WhatsApp con Facebook." }, 400);
+  const cred = credencialesMeta(c.env, r.colmado);
+  if (!cred) return c.json({ error: "El negocio no tiene WhatsApp conectado." }, 400);
+  const f = await crearFormularioPedido(cred, wabaId, r.colmado.nombre);
+  if (!f.ok) return c.json({ error: `Meta no creó el formulario: ${f.error}` }, 502);
+  Object.assign(tec, { wabaId, flowPedidoId: f.flowId, formularioPedido: true });
+  await r.db.update(colmados).set({ tecnologiasHabilitadas: tec }).where(eq(colmados.id, r.colmado.id));
+  return c.json({ flowId: f.flowId, activo: true });
+});
+
+whatsappRoutes.put("/api/colmados/:id/formulario-whatsapp", requireAuth, async (c) => {
+  const r = await negocioConfigurable(c, Number(c.req.param("id")));
+  if ("error" in r) return r.error;
+  const { activo } = await cuerpo(c);
+  if (typeof activo !== "boolean") return c.json({ error: "Falta activo (sí o no)" }, 400);
+  const tec = { ...((r.colmado.tecnologiasHabilitadas as any) || {}), formularioPedido: activo };
+  if (activo && !tec.flowPedidoId) return c.json({ error: "Primero hay que crear el formulario." }, 400);
+  await r.db.update(colmados).set({ tecnologiasHabilitadas: tec }).where(eq(colmados.id, r.colmado.id));
+  return c.json({ activo });
 });
 
 whatsappRoutes.put("/api/colmados/:id/whatsapp-avisos", requireAuth, async (c) => {
@@ -181,6 +215,15 @@ whatsappRoutes.post("/api/whatsapp/oauth/callback", requireAuth, async (c) => {
     }
   } else {
     avisos.push("Falta el PIN de 6 números para registrar el número en la Cloud API.");
+  }
+  // DELYWA: se guarda la cuenta de WhatsApp y se crea el formulario de pedido en ella (2 mensajes por pedido).
+  if (wabaId) {
+    const [actual] = await r.db.select().from(colmados).where(eq(colmados.id, r.colmado.id));
+    const tec = { ...((actual?.tecnologiasHabilitadas as any) || {}), wabaId };
+    const f = await crearFormularioPedido({ accessToken }, wabaId, r.colmado.nombre);
+    if (f.ok) { tec.flowPedidoId = f.flowId; tec.formularioPedido = true; }
+    else avisos.push(`No se pudo crear el formulario de pedido: ${f.error.slice(0, 200)}. Se puede crear después en la página WhatsApp.`);
+    await r.db.update(colmados).set({ tecnologiasHabilitadas: tec }).where(eq(colmados.id, r.colmado.id));
   }
   return c.json({ success: true, phoneNumberId, avisos, message: avisos.length ? "WhatsApp conectado, con pasos pendientes" : "WhatsApp conectado exitosamente" });
 });

@@ -19,7 +19,7 @@ import { esSaludo, saludoPorHora } from "../bot/intenciones";
 import {
   storage, openai, openaiWhisper, sendWhatsAppMessageSmart, sendWhatsAppMessageWithToken, enrichColmadoWithMoneda,
   getColmadoTimezone, humanDelay, graphFetch, fetchExterno, tokenGlobalMeta, urlBasePublica, type AppLike,
-  modoBot, atenderConPasos, transcribirConCloudflare,
+  modoBot, atenderConPasos, transcribirConCloudflare, intentarFormulario, recibirFormularioWA,
 } from "./adaptador";
 import {
   validarZipEnDireccion, logZipMissingAlertAndNotify, evaluarElegibilidadMerge, getPalabraDevuelta, buildOrderStatusMessage,
@@ -239,6 +239,12 @@ export function registrarWebhooks(app: AppLike): void {
                     continue;
                   }
 
+                  // DELYWA: el cliente envió el formulario de pedido (WhatsApp Flows).
+                  if (message?.type === "interactive" && message.interactive?.type === "nfm_reply") {
+                    const ok = await recibirFormularioWA(colmado, conversacion, from, message.interactive.nfm_reply?.response_json, { phoneNumberId, accessToken });
+                    if (ok) continue;
+                  }
+
                   // DELYWA fase 2: un botón tocado (respuesta interactiva) se lee como el texto del botón.
                   if (message?.type === "interactive" || message?.type === "button") {
                     const titulo = message.interactive?.button_reply?.title || message.interactive?.list_reply?.title || message.button?.text || "";
@@ -435,6 +441,8 @@ export function registrarWebhooks(app: AppLike): void {
                     // Las reglas de Meta de arriba (24 horas, alcohol y tabaco) ya se aplicaron; las cuentas
                     // bancarias y lo restringido que entienda la IA se revisan dentro del adaptador.
                     if (conPasos) {
+                      // Con formulario: el pedido se llena de una vez (2 mensajes por pedido en vez de 7).
+                      if (await intentarFormulario(colmado, conversacion, from, text, { phoneNumberId, accessToken })) continue;
                       await atenderConPasos(colmado, conversacion, from, { tipo: "texto", texto: text }, { phoneNumberId, accessToken });
                       continue;
                     }

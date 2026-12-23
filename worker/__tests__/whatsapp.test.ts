@@ -91,7 +91,7 @@ describe("Meta Cloud API", () => {
   });
 
   it("conecta el número con el registro integrado de Meta", async () => {
-    simular({ "oauth/access_token": { body: { access_token: "token-del-negocio" } }, "/phone_numbers": { body: { data: [{ id: "555000111" }] } }, "me?fields=id": { body: { id: "10203040506070" } }, "/subscribed_apps": { body: { success: true } } });
+    simular({ "oauth/access_token": { body: { access_token: "token-del-negocio" } }, "/phone_numbers": { body: { data: [{ id: "555000111" }] } }, "me?fields=id": { body: { id: "10203040506070" } }, "/subscribed_apps": { body: { success: true } }, "/flows": { body: { id: "FLOW-1", success: true } } });
     const datos = { code: "codigo", colmadoId: negocio.id, wabaId: "999000" };
     expect((await ajeno.request("POST", "/api/whatsapp/oauth/callback", datos)).status).toBe(403);
     expect((await operador.request("POST", "/api/whatsapp/oauth/callback", datos)).status).toBe(403);
@@ -105,11 +105,11 @@ describe("Meta Cloud API", () => {
     expect(await negocioActual()).toMatchObject({ whatsappPhoneNumberId: "555000111", whatsappAccessToken: "token-del-negocio", whatsappProvider: "meta" });
 
     // Sin PIN: queda conectado, avisa que falta registrar; la app sí se suscribe a la cuenta de WhatsApp.
-    expect(res.json.avisos).toEqual([expect.stringContaining("PIN")]);
+    expect(res.json.avisos).toEqual(expect.arrayContaining([expect.stringContaining("PIN")]));
     expect(llamadas.some((l) => l.url === graphUrl("999000/subscribed_apps") && l.init?.method === "POST")).toBe(true);
 
     // Con PIN: registra el número en la Cloud API.
-    simular({ "oauth/access_token": { body: { access_token: "token-del-negocio" } }, "/phone_numbers": { body: { data: [{ id: "555000111" }] } }, "me?fields=id": { body: { id: "10203040506070" } }, "/subscribed_apps": { body: { success: true } }, "/register": { body: { success: true } }, "555000111?fields=display_phone_number": { body: { display_phone_number: "+1 878-867-7087" } } });
+    simular({ "oauth/access_token": { body: { access_token: "token-del-negocio" } }, "/phone_numbers": { body: { data: [{ id: "555000111" }] } }, "me?fields=id": { body: { id: "10203040506070" } }, "/subscribed_apps": { body: { success: true } }, "/register": { body: { success: true } }, "/flows": { body: { id: "FLOW-1", success: true } }, "555000111?fields=display_phone_number": { body: { display_phone_number: "+1 878-867-7087" } } });
     const conPin = await dueno.request("POST", "/api/whatsapp/oauth/callback", { ...datos, pin: "123456" });
     expect(conPin.json).toMatchObject({ success: true, avisos: [] });
     const registro = llamadas.find((l) => l.url === graphUrl("555000111/register"))!;

@@ -59,6 +59,8 @@ type Contexto = {
   enlaceChatWeb?: string;
   /** WhatsApp: el adaptador guarda él mismo los mensajes, ya revisados con las reglas de Meta. */
   sinGuardarMensajes?: boolean;
+  /** Nota extra para el pedido (por ejemplo, lo que el cliente escribió en el formulario). */
+  notaPedido?: string;
 };
 
 const PAGOS: Opcion[] = [{ texto: "💵 Efectivo" }, { texto: "💳 Tarjeta" }, { texto: "🏦 Transferencia" }];
@@ -213,6 +215,11 @@ async function recibirUbicacion(c: Contexto, latitud: number, longitud: number):
     return [{ texto: "📍 Veo que ahora estás en otro lugar. ¿Te lo llevamos ahí donde estás o a tu casa?", opciones: ELEGIR_DESTINO }];
   }
   await guardarSesion(c, { clienteLatitud: String(latitud), clienteLongitud: String(longitud), clienteDireccion: null, destinoGuardado: null, estadoConversacion: "esperando_pago" });
+  // DELYWA: si ya eligió cómo pagar (formulario de WhatsApp), el pedido se crea de una vez.
+  const pagoYa = c.sesion.metodoPagoSeleccionado as I.Pago | null;
+  if ((c.sesion as any).pagoFormulario && pagoYa && ["efectivo", "tarjeta", "transferencia"].includes(pagoYa)) {
+    return crearElPedido(c, pagoYa, c.sesion.montoPagoCliente ? Number(c.sesion.montoPagoCliente) : null);
+  }
   return [{ texto: "📍 ¡Recibí tu ubicación!" }, pedirPago()];
 }
 
@@ -256,11 +263,11 @@ async function crearElPedido(c: Contexto, metodo: I.Pago, montoPago: number | nu
     montoPago: montoPago ? String(montoPago) : "0",
     necesitaDevuelta: metodo === "efectivo" && Boolean(montoPago),
     estado: "pendiente_confirmacion",
-    notas: c.canal === "whatsapp" ? "Pedido hecho por WhatsApp (bot por pasos)" : "Pedido hecho en el chat de la página",
+    notas: [c.canal === "whatsapp" ? "Pedido hecho por WhatsApp (bot por pasos)" : "Pedido hecho en el chat de la página", c.notaPedido].filter(Boolean).join("\n"),
   } as any);
   await avisarPedidoNuevo(c.env, c.db, pedido);
   if (uso) await avisarUsoPedidos(c.env, c.db, c.colmado, { ...uso, usados: uso.usados + 1 });
-  await guardarSesion(c, { pedidoId: pedido.id, estado: "pedido_creado", estadoConversacion: "pedido_creado", metodoPagoSeleccionado: metodo, montoPagoCliente: montoPago ? String(montoPago) : null });
+  await guardarSesion(c, { pedidoId: pedido.id, estado: "pedido_creado", estadoConversacion: "pedido_creado", metodoPagoSeleccionado: metodo, montoPagoCliente: montoPago ? String(montoPago) : null, ...(c.canal === "whatsapp" ? { pagoFormulario: false } : {}) } as any);
   // La última dirección usada queda en la ficha del cliente (el colmado la ve en su panel).
   let ofrecerCasa = false;
   if (c.sesion.clienteWhatsapp) {
@@ -286,6 +293,37 @@ async function crearElPedido(c: Contexto, metodo: I.Pago, montoPago: number | nu
     texto: `✅ ¡Listo${nombre ? `, ${nombre}` : ""}! Este es tu pedido #${pedido.id}:\n${lista(productos)}\n\n${casa ? "🏠 Tu casa (dirección guardada)" : `📍 ${direccion.startsWith("Ubicación compartida") ? "Tu ubicación compartida" : direccion}`}\n${pago}\n\n⏳ *${c.colmado.nombre}* está verificando tu pedido y te confirma el total por aquí.`,
     ...(metodo === "transferencia" ? { opciones: [{ texto: "📸 Enviar comprobante", accion: "comprobante" as const }] } : {}),
   }, ...(ofrecerCasa ? [{ texto: "¿Guardo esta dirección como tu casa? 🏠 Así la próxima vez solo me dices «a mi casa».", opciones: [{ texto: "Sí, es mi casa" }, { texto: "No, gracias" }] }] : [])];
+}
+
+/**
+ * DELYWA: pedido que llega del formulario de WhatsApp (productos, entrega y pago de una vez).
+ * Se lee lo que escribió con la misma jerga del bot; si no se entiende algo, el colmado lo ve
+ * igual en las notas del pedido. Devuelve las respuestas del pedido creado, o lo que falta.
+ */
+export async function pedidoDesdeFormulario(c: Contexto, d: { productos: string; entrega: "casa" | "otra"; direccion: string; pago: I.Pago; monto: number | null }): Promise<{ creado: boolean; respuestas: Respuesta[] }> {
+  const jerga = await jergaParaLeer(c);
+  const items = leerPedido(d.productos, jerga);
+  const nuevos: Nuevo[] = items.length
+    ? items.map((i) => ({ nombre: i.nombre, cantidad: i.cantidad || 1, unidad: i.unidad, monto: i.monto ?? null }))
+    : [{ nombre: d.productos.slice(0, 200), cantidad: 1, unidad: null, monto: null }];
+  const casa = d.entrega === "casa" ? await casaDe(c) : null;
+  const cliente = c.sesion.clienteWhatsapp ? await getClienteByWhatsapp(c.db, c.colmado.id, c.sesion.clienteWhatsapp) : undefined;
+  const direccion = d.entrega === "otra" ? d.direccion : (casa ? "" : d.direccion || cliente?.direccionTexto || "");
+  await guardarSesion(c, {
+    productosCapturados: sumar([], nuevos) as any,
+    destinoGuardado: casa ? "Casa" : null,
+    clienteDireccion: direccion || null,
+    clienteLatitud: casa ? null : (cliente?.latitud ?? null),
+    clienteLongitud: casa ? null : (cliente?.longitud ?? null),
+  });
+  // Sin casa guardada ni dirección: hay que pedirle la ubicación (un mensaje más).
+  if (!casa && !direccion && !(cliente?.latitud)) {
+    await guardarSesion(c, { estadoConversacion: "esperando_ubicacion", metodoPagoSeleccionado: d.pago, montoPagoCliente: d.monto ? String(d.monto) : null, pagoFormulario: true } as any);
+    return { creado: false, respuestas: [{ texto: "¡Recibí tu pedido! 🙌 Solo me falta saber a dónde te lo llevamos: envíame tu ubicación 📍", opciones: [{ texto: "📍 Enviar mi ubicación", accion: "ubicacion" }] }] };
+  }
+  c.notaPedido = `Lo que escribió en el formulario: ${d.productos.slice(0, 600)}`;
+  const respuestas = await crearElPedido(c, d.pago, d.monto);
+  return { creado: Boolean(c.sesion.pedidoId), respuestas };
 }
 
 const SI_NO: Opcion[] = [{ texto: "Sí, acepto" }, { texto: "No, quítalo" }];

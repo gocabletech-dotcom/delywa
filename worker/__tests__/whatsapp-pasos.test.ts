@@ -57,7 +57,9 @@ beforeAll(async () => {
   ia.crear = () => { throw new Error("No debe usar OpenAI"); };
   http.fetch = async (url, init) => {
     salientes.push({ url, body: init?.body ? JSON.parse(String(init.body)) : null });
-    const r = respuestasMeta.shift() ?? { status: 200, body: { messages: [{ id: `wamid.out${++idsMeta}` }] } };
+    const r = String(url).includes("/flows")
+      ? { status: 200, body: { id: "FLOW-PRUEBA", success: true, validation_errors: [] } }
+      : respuestasMeta.shift() ?? { status: 200, body: { messages: [{ id: `wamid.out${++idsMeta}` }] } };
     return new Response(JSON.stringify(r.body), { status: r.status, headers: { "Content-Type": "application/json" } });
   };
 }, 60_000);
@@ -220,6 +222,83 @@ describe("WhatsApp con el bot por pasos (sin OpenAI)", () => {
     expect(avisoPorWhatsApp(actual, "en_camino")).toBe(false);
     expect(avisoPorWhatsApp(actual, "entregado")).toBe(false);
     expect(avisoPorWhatsApp(actual, "cancelado")).toBe(true);
+  });
+
+  describe("formulario de pedido (WhatsApp Flows)", () => {
+    const nfm = (datos: Record<string, unknown>) => ({ type: "interactive", interactive: { type: "nfm_reply", nfm_reply: { name: "flow", body: "Sent", response_json: JSON.stringify({ flow_token: "ped-x", ...datos }) } } });
+    const pedidosDe = (tel: string) => t.db.select().from(pedidos).where(eq(pedidos.clienteWhatsapp, tel));
+
+    it("el dueño crea el formulario y queda encendido", async () => {
+      const { createUser } = await import("../storage/users");
+      const d = await createUser(t.db, { idPrefix: "owner", email: "form@delywa.test", password: "dueno1234", firstName: "Fela", role: "colmado_owner", colmadoId: negocio.id });
+      await t.db.update(colmados).set({ ownerUserId: d.id, tecnologiasHabilitadas: { meta: true, wabaId: "WABA-PRUEBA" } }).where(eq(colmados.id, negocio.id));
+      const panel = t.client();
+      expect((await panel.request("POST", "/api/auth/login", { username: "form@delywa.test", password: "dueno1234" })).status).toBe(200);
+      salientes = [];
+      const r = await panel.request("POST", `/api/colmados/${negocio.id}/formulario-whatsapp`, {});
+      expect(r.json).toMatchObject({ flowId: "FLOW-PRUEBA", activo: true });
+      expect(salientes[0].url).toContain("WABA-PRUEBA/flows");
+      expect(JSON.parse(salientes[0].body.flow_json).screens[0].id).toBe("PEDIDO");
+      salientes = [];
+    });
+
+    it("«hola» se contesta con el formulario (1 mensaje); si escribe enseguida, sigue el bot por pasos", async () => {
+      const tel = "18095550401";
+      await recibir(texto("hola"), tel);
+      expect(salientes).toHaveLength(1);
+      const f = salientes[0].body.interactive;
+      expect(f.type).toBe("flow");
+      expect(f.action.parameters).toMatchObject({ flow_id: "FLOW-PRUEBA", flow_cta: "Hacer pedido" });
+      expect(f.action.parameters.flow_action_payload.data.productos_inicial).toBe("");
+      salientes = [];
+      await recibir(texto("tienen delivery?"), tel);
+      expect(salientes.some((x) => x.body?.interactive?.type === "flow")).toBe(false);
+    });
+
+    it("si ya escribe el pedido, el formulario llega con eso puesto", async () => {
+      await recibir(texto("2 libras de arroz y un aceite"), "18095550402");
+      expect(salientes[0].body.interactive.action.parameters.flow_action_payload.data.productos_inicial).toBe("2 libras de arroz y un aceite");
+    });
+
+    it("al enviar el formulario se crea el pedido sin mandarle más mensajes", async () => {
+      const tel = "18095550403";
+      await recibir(texto("hola"), tel);
+      salientes = [];
+      await recibir(nfm({ productos: "2 libras de arroz, 1 aceite", entrega: "otra", direccion: "Calle 5 #10, Los Mina, frente al parque", pago: "efectivo", monto: "1000" }), tel);
+      expect(salientes, todo()).toHaveLength(0);
+      const [pedido] = await pedidosDe(tel);
+      expect(pedido).toMatchObject({ metodoPago: "efectivo", estado: "pendiente_confirmacion" });
+      expect(pedido.clienteUbicacion).toContain("Los Mina");
+      expect(Number(pedido.montoPago)).toBe(1000);
+      expect(pedido.notas).toContain("formulario");
+      expect(JSON.parse(pedido.productos).map((p: any) => p.nombre).join(" ")).toMatch(/Arroz/i);
+    });
+
+    it("alcohol en el formulario: se quita, se le manda al chat web y el resto sigue", async () => {
+      const tel = "18095550404";
+      await recibir(nfm({ productos: "1 pan\n2 cervezas", entrega: "otra", direccion: "Calle 8, Villa Duarte", pago: "tarjeta" }), tel);
+      expect(todo()).toContain("/pedir/colmado-pasos");
+      const [pedido] = await pedidosDe(tel);
+      expect(pedido.productos).not.toMatch(/cerveza/i);
+    });
+
+    it("«a mi casa» sin casa guardada: pide la ubicación y con ella crea el pedido", async () => {
+      const tel = "18095550405";
+      await recibir(nfm({ productos: "1 funda de pan", entrega: "casa", direccion: "", pago: "efectivo" }), tel);
+      expect(salientes.find((x) => x.body?.interactive?.type === "location_request_message"), todo()).toBeTruthy();
+      expect(await pedidosDe(tel)).toHaveLength(0);
+      salientes = [];
+      await recibir({ type: "location", location: { latitude: 18.48, longitude: -69.88 } }, tel);
+      const [pedido] = await pedidosDe(tel);
+      expect(pedido, todo()).toMatchObject({ metodoPago: "efectivo" });
+    });
+
+    it("se puede apagar: entonces contesta el bot por pasos", async () => {
+      await t.db.update(colmados).set({ tecnologiasHabilitadas: { meta: true, wabaId: "WABA-PRUEBA", flowPedidoId: "FLOW-PRUEBA", formularioPedido: false } }).where(eq(colmados.id, negocio.id));
+      await recibir(texto("hola"), "18095550406");
+      expect(salientes.some((x) => x.body?.interactive?.type === "flow")).toBe(false);
+      await t.db.update(colmados).set({ tecnologiasHabilitadas: { meta: true } }).where(eq(colmados.id, negocio.id));
+    });
   });
 
   it("el dueño elige el bot; «Con OpenAI» pide la llave primero", async () => {

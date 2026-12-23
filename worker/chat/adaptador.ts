@@ -18,7 +18,8 @@ import type { Env } from "../env";
 import type { Db } from "../db";
 import { enviarWhatsApp, urlPublica } from "../lib/mensajeria";
 import { credencialesMeta, cuerpoBotones, cuerpoTexto, cuerpoUbicacion, enviarPlantillaMeta, enviarTextoMeta, graphUrl, http, mandarMeta } from "../lib/whatsapp";
-import { atenderWhatsApp, modoBotWhatsApp, type ModoBot } from "../bot/whatsapp";
+import { atenderConFormulario, atenderWhatsApp, formularioDe, modoBotWhatsApp, recibirFormulario, type ModoBot } from "../bot/whatsapp";
+import { cuerpoFormulario, leerRespuestaFormulario } from "../bot/formulario";
 import { anotarNotaDeVoz, type Entrada } from "../bot/motor";
 import { iaDisponible, transcribir } from "../bot/ia";
 import { tieneFuncion } from "../lib/plan";
@@ -520,18 +521,39 @@ export const storage = {
 /** «pasos» (bot del chat web, sin OpenAI) u «openai» (bot anterior). */
 export const modoBot = (colmado: any): ModoBot => modoBotWhatsApp(ctx().env, colmado);
 
-/** Atiende con el bot por pasos y envía por Meta con las credenciales del número. */
-export function atenderConPasos(colmado: any, conversacion: any, telefono: string, entrada: Entrada, cred: { phoneNumberId: string; accessToken: string }) {
+function baseWhatsApp(colmado: any, conversacion: any, telefono: string, cred: { phoneNumberId: string; accessToken: string }) {
   const { env, db } = ctx();
-  return atenderWhatsApp({
-    env, db, colmado, conversacion, telefono, entrada,
+  return {
+    env, db, colmado, conversacion, telefono,
     enlaceChatWeb: `${urlBasePublica()}/pedir/${colmado.slug}`,
     salida: {
-      texto: (t) => mandarMeta(cred, cuerpoTexto(telefono, t), "texto del bot"),
-      botones: (t, b) => mandarMeta(cred, cuerpoBotones(telefono, t, b), "botones del bot"),
-      pedirUbicacion: (t) => mandarMeta(cred, cuerpoUbicacion(telefono, t), "pedir ubicación del bot"),
+      texto: (t: string) => mandarMeta(cred, cuerpoTexto(telefono, t), "texto del bot"),
+      botones: (t: string, b: string[]) => mandarMeta(cred, cuerpoBotones(telefono, t, b), "botones del bot"),
+      pedirUbicacion: (t: string) => mandarMeta(cred, cuerpoUbicacion(telefono, t), "pedir ubicación del bot"),
+      formulario: (f: { flowId: string; token: string; texto: string; productosInicial: string }) =>
+        mandarMeta(cred, cuerpoFormulario(telefono, f), "formulario de pedido"),
     },
-  });
+  };
+}
+
+/** Atiende con el bot por pasos y envía por Meta con las credenciales del número. */
+export function atenderConPasos(colmado: any, conversacion: any, telefono: string, entrada: Entrada, cred: { phoneNumberId: string; accessToken: string }) {
+  return atenderWhatsApp({ ...baseWhatsApp(colmado, conversacion, telefono, cred), entrada });
+}
+
+/** DELYWA: si el negocio tiene el formulario y este mensaje empieza un pedido, se contesta con el formulario. */
+export async function intentarFormulario(colmado: any, conversacion: any, telefono: string, texto: string, cred: { phoneNumberId: string; accessToken: string }): Promise<boolean> {
+  const flowId = formularioDe(colmado);
+  if (!flowId) return false;
+  return atenderConFormulario({ ...baseWhatsApp(colmado, conversacion, telefono, cred), texto, flowId });
+}
+
+/** DELYWA: llegó el formulario lleno (aviso nfm_reply). false si no es un formulario de pedido. */
+export async function recibirFormularioWA(colmado: any, conversacion: any, telefono: string, responseJson: unknown, cred: { phoneNumberId: string; accessToken: string }): Promise<boolean> {
+  const datos = leerRespuestaFormulario(responseJson);
+  if (!datos) return false;
+  await recibirFormulario({ ...baseWhatsApp(colmado, conversacion, telefono, cred), datos });
+  return true;
 }
 
 /** Nota de voz de WhatsApp → texto con la IA gratis de Cloudflare (si el plan la incluye). null si no se pudo. */

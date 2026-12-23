@@ -1,5 +1,5 @@
 import { and, count, eq } from "drizzle-orm";
-import { whatsappBotSesiones, whatsappMensajes, type ChatWebSesion, type Colmado, type WhatsappConversacion } from "@shared/schema";
+import { pedidos, whatsappBotSesiones, whatsappMensajes, type ChatWebSesion, type Colmado, type WhatsappConversacion } from "@shared/schema";
 import { buscarRestringido, respuestaRestringidoWhatsApp } from "@shared/restringidos";
 import type { Env } from "../env";
 import type { Db } from "../db";
@@ -7,7 +7,11 @@ import { llaveOpenAI } from "../lib/integraciones";
 import type { ResultadoMeta } from "../lib/whatsapp";
 import { getProductosRestringidos, getMenuProductos } from "../storage/menu";
 import { addMensaje, getClienteByWhatsapp } from "../storage/conversaciones";
-import { atenderChat, type Entrada, type Respuesta } from "./motor";
+import { atenderChat, pedidoDesdeFormulario, type Entrada, type Respuesta } from "./motor";
+import { esSaludo, saludoPorHora } from "./intenciones";
+import { leerPedido } from "./productos";
+import type { DatosFormulario } from "./formulario";
+import { getColmadoTimezone } from "../storage/colmados";
 
 // DELYWA fase 2: el bot por pasos del chat web (worker/bot/motor.ts) atiende también WhatsApp.
 // Sin OpenAI: reglas y, solo cuando no entiende, la IA gratis de Cloudflare.
@@ -26,6 +30,8 @@ export function modoBotWhatsApp(env: Env, colmado: Pick<Colmado, "id" | "tecnolo
 export const HORAS_PARA_REINICIAR = 6;
 
 export type Salida = {
+  /** Mensaje con el botón que abre el formulario de pedido. */
+  formulario?: (p: { flowId: string; token: string; texto: string; productosInicial: string }) => Promise<ResultadoMeta>;
   texto: (t: string) => Promise<ResultadoMeta>;
   botones: (t: string, botones: string[]) => Promise<ResultadoMeta>;
   pedirUbicacion: (t: string) => Promise<ResultadoMeta>;
@@ -69,6 +75,7 @@ function comoSesion(fila: typeof whatsappBotSesiones.$inferSelect, datos: Datos,
     pedidoId: datos.pedidoId ?? null, conversacionId, metodoPagoSeleccionado: datos.metodoPagoSeleccionado ?? null, montoPagoCliente: datos.montoPagoCliente ?? null,
     devueltaCalculada: datos.devueltaCalculada ?? null, totalEstimado: datos.totalEstimado ?? null, aparato: null, destinoGuardado: datos.destinoGuardado ?? null,
     fechaCreacion: fila.fechaCreacion, fechaUltimaActividad: fila.fechaUltimaActividad,
+    pagoFormulario: Boolean((datos as any).pagoFormulario),
   } as ChatWebSesion;
 }
 
@@ -125,16 +132,15 @@ export function juntarRespuestas(respuestas: Respuesta[]): Respuesta[] {
 }
 
 /** Atiende un mensaje de WhatsApp con el bot por pasos y envía las respuestas. Devuelve lo que se envió. */
-export async function atenderWhatsApp(p: {
-  env: Env; db: Db; colmado: Colmado; conversacion: WhatsappConversacion; telefono: string;
-  entrada: Entrada; enlaceChatWeb: string; salida: Salida;
-}): Promise<Respuesta[]> {
-  const { env, db, colmado, conversacion, telefono, salida } = p;
+type Base = { env: Env; db: Db; colmado: Colmado; conversacion: WhatsappConversacion; telefono: string; enlaceChatWeb: string; salida: Salida };
+
+/** Sesión de esta conversación lista para el bot (con su guardado). */
+async function prepararSesion(p: Base) {
+  const { db, colmado, conversacion, telefono } = p;
   const { fila, datos } = await abrirSesion(db, colmado, conversacion, telefono);
   const cliente = await getClienteByWhatsapp(db, colmado.id, telefono);
   const nombre = (conversacion.clienteNombre && conversacion.clienteNombre !== "Cliente" ? conversacion.clienteNombre : null) || cliente?.nombre || null;
   const sesion = comoSesion(fila, datos, nombre, conversacion.id);
-
   let pendiente: Datos = { ...datos };
   const guardar = async (cambios: Datos) => {
     pendiente = { ...pendiente, ...cambios };
@@ -142,30 +148,118 @@ export async function atenderWhatsApp(p: {
     await db.update(whatsappBotSesiones).set({ datos: pendiente as any, fechaUltimaActividad: new Date() }).where(eq(whatsappBotSesiones.id, fila.id));
   };
   await guardar({}); // fecha de actividad (y el reinicio por inactividad, si hubo)
-
   const respuestasPrevias = datos.respuestas
     ?? (await db.select({ n: count() }).from(whatsappMensajes).where(and(eq(whatsappMensajes.conversacionId, conversacion.id), eq(whatsappMensajes.rol, "assistant"))))[0].n;
+  return { fila, datos: pendiente, sesion, guardar, respuestasPrevias };
+}
 
+/** Envía las respuestas (juntas donde se puede) y las deja en el panel con lo que pasó en Meta. */
+async function enviarRespuestas(p: Base, respuestas: Respuesta[]) {
+  for (const r of juntarRespuestas(respuestas)) {
+    const texto = textoParaWhatsApp(r.texto);
+    const pideUbicacion = r.opciones?.some((o) => o.accion === "ubicacion");
+    const botones = (r.opciones ?? []).filter((o) => !o.accion).map((o) => o.texto);
+    // Primero se envía y después se guarda con lo que pasó: en Chats se ve si le llegó o por qué no.
+    const envio = await conReintento(() => pideUbicacion ? p.salida.pedirUbicacion(texto)
+      : botones.length && texto.length <= 1000 ? p.salida.botones(texto, botones) : p.salida.texto(texto));
+    await guardarEnvio(p, texto, envio);
+  }
+}
+
+async function guardarEnvio(p: Base, texto: string, envio: ResultadoMeta) {
+  await addMensaje(p.db, p.conversacion.id, "assistant", texto, envio.ok
+    ? { metaId: envio.id ?? null, estadoEnvio: "enviado" }
+    : { estadoEnvio: "fallido", errorEnvio: envio.error ?? "Meta no lo aceptó" });
+}
+
+export async function atenderWhatsApp(p: Base & { entrada: Entrada }): Promise<Respuesta[]> {
+  const { env, db, colmado, conversacion } = p;
+  const { sesion, guardar, respuestasPrevias } = await prepararSesion(p);
   const respuestas = await atenderChat({
     env, db, colmado, sesion, respuestasPrevias, aparatoConocido: true,
     canal: "whatsapp", guardar, enlaceChatWeb: p.enlaceChatWeb, sinGuardarMensajes: true,
   }, p.entrada);
   const finales = await aplicarReglasMeta(db, colmado, sesion, respuestas, p.enlaceChatWeb, guardar);
   await guardar({ respuestas: respuestasPrevias + finales.length });
-
   // En el panel queda lo que escribió el cliente y lo que de verdad se le envió.
   const recibido = p.entrada.tipo === "texto" ? p.entrada.texto.trim() : "[Ubicación compartida 📍]";
   if (recibido) await addMensaje(db, conversacion.id, "user", recibido, { audioUrl: p.entrada.tipo === "texto" ? p.entrada.audioUrl : undefined });
-  for (const r of juntarRespuestas(finales)) {
-    const texto = textoParaWhatsApp(r.texto);
-    const pideUbicacion = r.opciones?.some((o) => o.accion === "ubicacion");
-    const botones = (r.opciones ?? []).filter((o) => !o.accion).map((o) => o.texto);
-    // Primero se envía y después se guarda con lo que pasó: en Chats se ve si le llegó o por qué no.
-    const envio = await conReintento(() => pideUbicacion ? salida.pedirUbicacion(texto)
-      : botones.length && texto.length <= 1000 ? salida.botones(texto, botones) : salida.texto(texto));
-    await addMensaje(db, conversacion.id, "assistant", texto, envio.ok
-      ? { metaId: envio.id ?? null, estadoEnvio: "enviado" }
-      : { estadoEnvio: "fallido", errorEnvio: envio.error ?? "Meta no lo aceptó" });
-  }
+  await enviarRespuestas(p, finales);
   return finales;
+}
+
+// ---------- DELYWA: formulario de pedido (WhatsApp Flows) ----------
+
+/** El negocio tiene el formulario creado y encendido. */
+export function formularioDe(colmado: Pick<Colmado, "tecnologiasHabilitadas">): string | null {
+  const t = (colmado.tecnologiasHabilitadas as any) || {};
+  return t.flowPedidoId && t.formularioPedido !== false ? String(t.flowPedidoId) : null;
+}
+
+/** Minutos que se espera a que llene el formulario antes de volver a mandarlo. */
+export const MINUTOS_FORMULARIO = 30;
+
+/**
+ * Si este mensaje se contesta con el formulario (en vez del bot por pasos): cuando empieza un pedido
+ * (saluda o ya escribe productos) y no hay nada anotado ni un pedido en curso.
+ * Si ya se le mandó hace poco y escribe, el bot por pasos le sigue la conversación.
+ */
+export async function atenderConFormulario(p: Base & { texto: string; flowId: string }): Promise<boolean> {
+  const { db, colmado, conversacion, telefono } = p;
+  const { datos, guardar, respuestasPrevias } = await prepararSesion(p);
+  const anotado = Array.isArray(datos.productosCapturados) && (datos.productosCapturados as any[]).length > 0;
+  let libre = !anotado && ["inicial", "tomando_pedido", undefined, null].includes(datos.estadoConversacion as any);
+  if (!anotado && datos.estadoConversacion === "pedido_creado" && datos.pedidoId) {
+    const [pedido] = await db.select({ estado: pedidos.estado }).from(pedidos).where(eq(pedidos.id, Number(datos.pedidoId)));
+    libre = !pedido || ["entregado", "cancelado", "retorno"].includes(pedido.estado);
+  }
+  if (!libre) return false;
+  const reciente = (datos as any).formularioEnviado && Date.now() - Number((datos as any).formularioEnviado) < MINUTOS_FORMULARIO * 60_000;
+  if (reciente) return false;
+  const productos = leerPedido(p.texto, new Map());
+  if (!esSaludo(p.texto) && !productos.length && !/\b(pedir|pedido|orden|ordenar|quiero|necesito|mandame|mándame|traeme|tráeme)\b/i.test(p.texto)) return false;
+
+  const timezone = await getColmadoTimezone(db, colmado).catch(() => "America/Santo_Domingo");
+  const prellenado = productos.length ? p.texto.trim() : "";
+  const texto = `${saludoPorHora(timezone)} 👋 Bienvenido a *${colmado.nombre}*.\n\n`
+    + (prellenado ? "Ya puse lo que me escribiste. Toca «Hacer pedido», revisa y completa a dónde te lo llevamos y cómo pagas. 🛵"
+      : "Toca «Hacer pedido» y escribe todo de una vez: lo que necesitas, a dónde te lo llevamos y cómo pagas. 🛵");
+  const token = `ped-${colmado.id}-${conversacion.id}-${Date.now().toString(36)}`;
+  await addMensaje(db, conversacion.id, "user", p.texto.trim());
+  const envio = await conReintento(() => p.salida.formulario!({ flowId: p.flowId, token, texto, productosInicial: prellenado }));
+  await guardarEnvio(p, `${texto}\n\n[Formulario de pedido]`, envio);
+  if (!envio.ok) return true; // ya quedó el error en el panel; no se le manda más
+  await guardar({ respuestas: respuestasPrevias + 1, formularioEnviado: Date.now(), estadoConversacion: "tomando_pedido" } as any);
+  void telefono;
+  return true;
+}
+
+/** El cliente envió el formulario: se crea el pedido sin más mensajes (salvo lo que haga falta). */
+export async function recibirFormulario(p: Base & { datos: DatosFormulario }): Promise<void> {
+  const { env, db, colmado, conversacion } = p;
+  const { sesion, guardar, respuestasPrevias } = await prepararSesion(p);
+  const d = p.datos;
+  await addMensaje(db, conversacion.id, "user",
+    `📝 Formulario de pedido:\n${d.productos}\n📍 ${d.entrega === "otra" ? d.direccion || "Otra dirección" : "A mi casa"}\n💵 ${d.pago}${d.monto ? ` (paga con ${d.monto})` : ""}`);
+
+  // Reglas de Meta: lo que sea alcohol o tabaco se quita y se le manda al chat web.
+  const lista = [
+    ...(await getProductosRestringidos(db)).filter((x) => x.activo),
+    ...(await getMenuProductos(db, colmado.id)).filter((x) => x.noWhatsapp).map((x) => ({ palabraClave: x.nombre })),
+  ];
+  const pedazos = d.productos.split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean);
+  const permitidos = pedazos.filter((x) => !buscarRestringido(x, lista));
+  const respuestas: Respuesta[] = [];
+  if (permitidos.length < pedazos.length) respuestas.push({ texto: respuestaRestringidoWhatsApp(p.enlaceChatWeb) });
+  if (!permitidos.length) { await enviarRespuestas(p, respuestas); return; }
+
+  const r = await pedidoDesdeFormulario({
+    env, db, colmado, sesion, respuestasPrevias, aparatoConocido: true,
+    canal: "whatsapp", guardar, enlaceChatWeb: p.enlaceChatWeb, sinGuardarMensajes: true,
+  }, { ...d, productos: permitidos.join(", ") });
+  // Pedido creado: no se manda resumen (el formulario ya lo mostró y el colmado confirma el total).
+  // Solo si paga por transferencia (cómo pagar) o si falta la ubicación.
+  if (!r.creado || d.pago === "transferencia") respuestas.push(...r.respuestas.slice(0, 1));
+  await guardar({ respuestas: respuestasPrevias + respuestas.length, formularioEnviado: null } as any);
+  if (respuestas.length) await enviarRespuestas(p, respuestas);
 }
