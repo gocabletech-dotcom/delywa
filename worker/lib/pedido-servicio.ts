@@ -106,6 +106,13 @@ export function mensajeDeEstado(pedido: Pedido, estado: string, simbolo: string,
   }
 }
 
+/** DELYWA: qué cambios de estado se le avisan al cliente por WhatsApp (cada mensaje lo cobra Meta). */
+export function avisoPorWhatsApp(colmado: Pick<Colmado, "tecnologiasHabilitadas">, estado: string): boolean {
+  if (estado === "llegando" || estado === "entregado") return false;
+  if (estado === "en_camino") return (colmado.tecnologiasHabilitadas as any)?.avisoEnCamino !== false;
+  return true;
+}
+
 export type ErrorEstado = { status: 400 | 409; body: { error: string; reason?: string } };
 
 /**
@@ -182,8 +189,9 @@ export async function cambiarEstadoPedido(
       const repartidor = estado === "en_camino" && pedido.deliveryId ? (await getDeliveryById(db, pedido.deliveryId))?.nombre ?? "" : "";
       const tracking = enlaceSeguimiento(urlPublica(env, opciones.origen), pedido);
       const mensaje = mensajeDeEstado(pedido, estado, await simboloMoneda(db, colmado), tracking, repartidor);
-      // "llegando" solo va al chat web.
-      if (mensaje) await notificarCliente(env, db, colmado, pedido, mensaje, { whatsapp: estado !== "llegando" });
+      // "llegando" y "entregado" solo van al chat web (gratis). Por WhatsApp cada mensaje cuesta,
+      // así que no se manda el «entregado», y el «en camino» solo si el colmado lo deja encendido.
+      if (mensaje) await notificarCliente(env, db, colmado, pedido, mensaje, { whatsapp: avisoPorWhatsApp(colmado, estado) });
     } catch (err) {
       console.error(`[pedidos] No se pudo notificar el estado del pedido #${id}:`, err);
     }

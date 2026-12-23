@@ -105,6 +105,25 @@ async function aplicarReglasMeta(db: Db, colmado: Colmado, sesion: ChatWebSesion
   return [{ texto: respuestaRestringidoWhatsApp(enlace) }, ...limpias];
 }
 
+/**
+ * DELYWA: por WhatsApp cada mensaje lo cobra Meta. Las respuestas seguidas se juntan en uno
+ * («📍 Recibí tu ubicación» + «¿Cómo vas a pagar?» = 1 mensaje). Se cortan solo donde hay botones
+ * (cada mensaje lleva un solo juego) o si el texto quedaría muy largo para un mensaje con botones.
+ */
+export function juntarRespuestas(respuestas: Respuesta[]): Respuesta[] {
+  const salida: Respuesta[] = [];
+  let pendiente: string[] = [];
+  for (const r of respuestas) {
+    const texto = [...pendiente, r.texto].join("\n\n");
+    if (r.opciones?.length) {
+      if (texto.length <= 1000) { salida.push({ ...r, texto }); pendiente = []; }
+      else { if (pendiente.length) salida.push({ texto: pendiente.join("\n\n") }); salida.push(r); pendiente = []; }
+    } else pendiente.push(r.texto);
+  }
+  if (pendiente.length) salida.push({ texto: pendiente.join("\n\n") });
+  return salida;
+}
+
 /** Atiende un mensaje de WhatsApp con el bot por pasos y envía las respuestas. Devuelve lo que se envió. */
 export async function atenderWhatsApp(p: {
   env: Env; db: Db; colmado: Colmado; conversacion: WhatsappConversacion; telefono: string;
@@ -137,7 +156,7 @@ export async function atenderWhatsApp(p: {
   // En el panel queda lo que escribió el cliente y lo que de verdad se le envió.
   const recibido = p.entrada.tipo === "texto" ? p.entrada.texto.trim() : "[Ubicación compartida 📍]";
   if (recibido) await addMensaje(db, conversacion.id, "user", recibido, { audioUrl: p.entrada.tipo === "texto" ? p.entrada.audioUrl : undefined });
-  for (const r of finales) {
+  for (const r of juntarRespuestas(finales)) {
     const texto = textoParaWhatsApp(r.texto);
     const pideUbicacion = r.opciones?.some((o) => o.accion === "ubicacion");
     const botones = (r.opciones ?? []).filter((o) => !o.accion).map((o) => o.texto);

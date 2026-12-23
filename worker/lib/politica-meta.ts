@@ -53,3 +53,17 @@ export function pideBaja(texto: string): boolean {
 }
 
 export const MENSAJE_BAJA = "✅ Listo, no te enviaremos más mensajes. Si quieres pedir otra vez, solo escríbenos aquí.";
+
+/**
+ * DELYWA: lo que cobra Meta por cada respuesta entregada al cliente (mensaje de servicio), en USD.
+ * Tarifas de Meta desde el 1 de octubre de 2026; Meta las puede cambiar cada trimestre.
+ * Rep. Dominicana y Puerto Rico van en «Resto de Latinoamérica»; EE. UU. y Canadá en «Norteamérica».
+ */
+export const TARIFA_SERVICIO_USD = { restoLatinoamerica: 0.0113, norteamerica: 0.0034 } as const;
+
+export function tarifaPorMensaje(telefono: string): number {
+  const d = telefono.replace(/\D/g, "");
+  if (/^1(809|829|849|787|939)/.test(d)) return TARIFA_SERVICIO_USD.restoLatinoamerica;
+  if (d.startsWith("1") && d.length === 11) return TARIFA_SERVICIO_USD.norteamerica;
+  return TARIFA_SERVICIO_USD.restoLatinoamerica;
+}

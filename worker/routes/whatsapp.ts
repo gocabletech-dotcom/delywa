@@ -15,6 +15,7 @@ import { graphUrl, http } from "../lib/whatsapp";
 import { getColmado, isOwnerOfColmado, updateColmadoWhatsappConfig } from "../storage/colmados";
 import { modoBotWhatsApp } from "../bot/whatsapp";
 import { llaveOpenAI } from "../lib/integraciones";
+import { TARIFA_SERVICIO_USD, tarifaPorMensaje } from "../lib/politica-meta";
 
 // Conexión de WhatsApp de cada negocio: Meta (registro integrado).
 export const whatsappRoutes = new Hono<AppEnv>();
@@ -57,6 +58,46 @@ whatsappRoutes.put("/api/colmados/:id/bot-whatsapp", requireAuth, async (c) => {
   if (modo === null) delete tecnologias.botWhatsapp; else tecnologias.botWhatsapp = modo;
   await r.db.update(colmados).set({ tecnologiasHabilitadas: tecnologias }).where(eq(colmados.id, r.colmado.id));
   return c.json({ modo: modoBotWhatsApp(c.env, { id: r.colmado.id, tecnologiasHabilitadas: tecnologias } as any), elegido: modo });
+});
+
+// ---------- DELYWA: cuánto se gasta en WhatsApp y qué avisos se mandan ----------
+
+whatsappRoutes.get("/api/colmados/:id/whatsapp-uso", requireAuth, async (c) => {
+  const r = await negocioConfigurable(c, Number(c.req.param("id")));
+  if ("error" in r) return r.error;
+  const ahora = new Date();
+  const desde = Date.UTC(ahora.getUTCFullYear(), ahora.getUTCMonth(), 1);
+  // Mensajes que salieron por WhatsApp este mes (del bot y del panel), sin los del chat web, que son gratis.
+  const filas = await r.db.all<{ tel: string; enviados: number; fallidos: number }>(sql`
+    SELECT c.cliente_whatsapp AS tel,
+      SUM(CASE WHEN m.estado_envio IS NULL OR m.estado_envio <> 'fallido' THEN 1 ELSE 0 END) AS enviados,
+      SUM(CASE WHEN m.estado_envio = 'fallido' THEN 1 ELSE 0 END) AS fallidos
+    FROM whatsapp_mensajes m JOIN whatsapp_conversaciones c ON c.id = m.conversacion_id
+    WHERE c.colmado_id = ${r.colmado.id} AND m.rol IN ('assistant', 'negocio') AND m.fecha_envio >= ${desde}
+      AND NOT EXISTS (SELECT 1 FROM chat_web_sesiones s WHERE s.conversacion_id = c.id)
+    GROUP BY c.cliente_whatsapp`);
+  const enviados = filas.reduce((a, f) => a + Number(f.enviados || 0), 0);
+  const fallidos = filas.reduce((a, f) => a + Number(f.fallidos || 0), 0);
+  const costoUsd = filas.reduce((a, f) => a + Number(f.enviados || 0) * tarifaPorMensaje(f.tel), 0);
+  const [{ n: pedidos }] = await r.db.all<{ n: number }>(sql`
+    SELECT COUNT(*) AS n FROM pedidos WHERE colmado_id = ${r.colmado.id} AND fecha_creacion >= ${desde}
+      AND (notas LIKE '%WhatsApp%' OR cliente_whatsapp IN (SELECT cliente_whatsapp FROM whatsapp_conversaciones WHERE colmado_id = ${r.colmado.id}))`);
+  return c.json({
+    desde: new Date(desde).toISOString(), enviados, fallidos, costoUsd: Math.round(costoUsd * 100) / 100,
+    pedidos: Number(pedidos || 0), porPedido: pedidos ? Math.round((enviados / Number(pedidos)) * 10) / 10 : null,
+    tarifas: TARIFA_SERVICIO_USD,
+    avisoEnCamino: (r.colmado.tecnologiasHabilitadas as any)?.avisoEnCamino !== false,
+  });
+});
+
+whatsappRoutes.put("/api/colmados/:id/whatsapp-avisos", requireAuth, async (c) => {
+  const r = await negocioConfigurable(c, Number(c.req.param("id")));
+  if ("error" in r) return r.error;
+  const { enCamino } = await cuerpo(c);
+  if (typeof enCamino !== "boolean") return c.json({ error: "Falta enCamino (sí o no)" }, 400);
+  const tecnologias = { ...((r.colmado.tecnologiasHabilitadas as any) || {}), avisoEnCamino: enCamino };
+  await r.db.update(colmados).set({ tecnologiasHabilitadas: tecnologias }).where(eq(colmados.id, r.colmado.id));
+  return c.json({ avisoEnCamino: enCamino });
 });
 
 // ---------- Meta: registro integrado ----------

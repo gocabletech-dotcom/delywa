@@ -5,6 +5,7 @@ import { Loader2, CheckCircle2, AlertCircle, Smartphone, Lock } from "lucide-rea
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
@@ -130,6 +131,7 @@ export default function WhatsAppConfigPage() {
               )}
             </div>
             {puedeConectar && <BotWhatsApp colmadoId={colmadoId} />}
+            {puedeConectar && <UsoWhatsApp colmadoId={colmadoId} />}
           </CardContent>
         </Card>
 
@@ -224,6 +226,39 @@ function BotWhatsApp({ colmadoId }: { colmadoId: number }) {
       <Label>Bot que contesta el WhatsApp</Label>
       {opcion("pasos", "Por pasos (recomendado)", "El mismo bot del chat web: toma el pedido paso a paso, con botones. No necesita OpenAI. Cumple las reglas de Meta.")}
       {opcion("openai", "Con OpenAI", data.hayOpenAI ? "El bot anterior con inteligencia artificial de OpenAI (tiene costo por uso)." : "Necesita la llave de OpenAI en Plataforma → Integraciones.", !data.hayOpenAI)}
+    </div>
+  );
+}
+
+type Uso = { enviados: number; fallidos: number; costoUsd: number; pedidos: number; porPedido: number | null; avisoEnCamino: boolean; tarifas: { restoLatinoamerica: number } };
+
+/** DELYWA: cuántos mensajes de WhatsApp salieron este mes y cuánto cobra Meta, más qué avisos se mandan. */
+function UsoWhatsApp({ colmadoId }: { colmadoId: number }) {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  const { data } = useQuery<Uso>({
+    queryKey: ["whatsapp-uso", colmadoId],
+    queryFn: async () => { const r = await fetch(`/api/colmados/${colmadoId}/whatsapp-uso`); if (!r.ok) throw new Error("No se pudo leer"); return r.json(); },
+  });
+  if (!data) return null;
+  const cambiarEnCamino = async (enCamino: boolean) => {
+    const r = await fetch(`/api/colmados/${colmadoId}/whatsapp-avisos`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enCamino }) });
+    if (!r.ok) { toast({ title: "No se cambió", variant: "destructive" }); return; }
+    queryClient.invalidateQueries({ queryKey: ["whatsapp-uso", colmadoId] });
+    toast({ title: enCamino ? "Se avisará «en camino» por WhatsApp" : "Ya no se avisará «en camino» por WhatsApp" });
+  };
+  return (
+    <div className="space-y-2" data-testid="uso-whatsapp">
+      <Label>Mensajes de WhatsApp este mes</Label>
+      <div className="p-3 rounded-lg border border-gray-200 bg-white text-sm space-y-1 min-w-0">
+        <div><b data-testid="uso-enviados">{data.enviados}</b> mensajes enviados · aprox. <b data-testid="uso-costo">US${data.costoUsd.toFixed(2)}</b> que cobra Meta</div>
+        <div className="text-gray-600">{data.pedidos} pedidos{data.porPedido ? ` · unos ${data.porPedido} mensajes por pedido` : ""}{data.fallidos ? ` · ${data.fallidos} no llegaron` : ""}</div>
+        <div className="text-xs text-gray-500">Meta cobra cada mensaje que se le envía al cliente (unos US${data.tarifas.restoLatinoamerica} en RD). Lo que escribe el cliente y el chat web son gratis.</div>
+      </div>
+      <label className="flex items-center justify-between gap-3 p-3 rounded-lg border border-gray-200 bg-white text-sm min-w-0">
+        <span className="min-w-0">Avisar «Tu pedido va en camino» por WhatsApp<br /><span className="text-xs text-gray-500">Es 1 mensaje más por pedido. El aviso de «entregado» ya no se manda por WhatsApp.</span></span>
+        <Switch checked={data.avisoEnCamino} onCheckedChange={cambiarEnCamino} data-testid="switch-aviso-en-camino" />
+      </label>
     </div>
   );
 }

@@ -80,6 +80,9 @@ describe("WhatsApp con el bot por pasos (sin OpenAI)", () => {
     await recibir({ type: "location", location: { latitude: 18.47, longitude: -69.9 } }, tel);
     const pago = salientes.find((s) => s.body?.interactive?.type === "button");
     expect(pago, todo()).toBeTruthy();
+    // «Recibí tu ubicación» y «¿Cómo vas a pagar?» van en un solo mensaje (cada mensaje lo cobra Meta).
+    expect(salientes).toHaveLength(1);
+    expect(pago!.body.interactive.body.text).toMatch(/ubicación[\s\S]*pagar/i);
     expect(pago!.body.interactive.action.buttons.map((b: any) => b.reply.title).join(" ")).toMatch(/Transferencia/);
 
     salientes = [];
@@ -198,6 +201,24 @@ describe("WhatsApp con el bot por pasos (sin OpenAI)", () => {
     await recibir(texto("Hello"), tel);
     expect(todo()).toMatch(/Hola de nuevo/);
     expect(todo()).not.toMatch(/no te entendí/);
+  });
+
+  it("el panel muestra los mensajes de WhatsApp del mes, su costo, y el aviso «en camino» se puede apagar", async () => {
+    const { createUser } = await import("../storage/users");
+    const d = await createUser(t.db, { idPrefix: "owner", email: "uso@delywa.test", password: "dueno1234", firstName: "Uma", role: "colmado_owner", colmadoId: negocio.id });
+    await t.db.update(colmados).set({ ownerUserId: d.id }).where(eq(colmados.id, negocio.id));
+    const panel = t.client();
+    expect((await panel.request("POST", "/api/auth/login", { username: "uso@delywa.test", password: "dueno1234" })).status).toBe(200);
+    const uso = (await panel.request("GET", `/api/colmados/${negocio.id}/whatsapp-uso`)).json;
+    expect(uso.enviados).toBeGreaterThan(5);
+    expect(uso.costoUsd).toBeCloseTo(uso.enviados * 0.0113, 1); // todos los clientes de prueba son de RD (809)
+    expect(uso.avisoEnCamino).toBe(true);
+    expect((await panel.request("PUT", `/api/colmados/${negocio.id}/whatsapp-avisos`, { enCamino: false })).json).toEqual({ avisoEnCamino: false });
+    const { avisoPorWhatsApp } = await import("../lib/pedido-servicio");
+    const [actual] = await t.db.select().from(colmados).where(eq(colmados.id, negocio.id));
+    expect(avisoPorWhatsApp(actual, "en_camino")).toBe(false);
+    expect(avisoPorWhatsApp(actual, "entregado")).toBe(false);
+    expect(avisoPorWhatsApp(actual, "cancelado")).toBe(true);
   });
 
   it("el dueño elige el bot; «Con OpenAI» pide la llave primero", async () => {
