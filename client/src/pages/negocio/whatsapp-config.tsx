@@ -230,7 +230,7 @@ function BotWhatsApp({ colmadoId }: { colmadoId: number }) {
   );
 }
 
-type Uso = { enviados: number; fallidos: number; costoUsd: number; pedidos: number; porPedido: number | null; avisoEnCamino: boolean; tarifas: { restoLatinoamerica: number } };
+type Uso = { enviados: number; fallidos: number; costoUsd: number; pedidos: number; porPedido: number | null; avisoEnCamino: boolean; tarifas: { restoLatinoamerica: number }; gratisPorMes: number; gratisRestantes: number };
 
 /** DELYWA: cuántos mensajes de WhatsApp salieron este mes y cuánto cobra Meta, más qué avisos se mandan. */
 function UsoWhatsApp({ colmadoId }: { colmadoId: number }) {
@@ -251,9 +251,9 @@ function UsoWhatsApp({ colmadoId }: { colmadoId: number }) {
     <div className="space-y-2" data-testid="uso-whatsapp">
       <Label>Mensajes de WhatsApp este mes</Label>
       <div className="p-3 rounded-lg border border-gray-200 bg-white text-sm space-y-1 min-w-0">
-        <div><b data-testid="uso-enviados">{data.enviados}</b> mensajes enviados · aprox. <b data-testid="uso-costo">US${data.costoUsd.toFixed(2)}</b> que cobra Meta</div>
+        <div><b data-testid="uso-enviados">{data.enviados}</b> de {data.gratisPorMes} gratis · {data.gratisRestantes > 0 ? <>quedan <b>{data.gratisRestantes}</b> gratis este mes</> : <>Meta cobra aprox. <b data-testid="uso-costo">US${data.costoUsd.toFixed(2)}</b></>}</div>
         <div className="text-gray-600">{data.pedidos} pedidos{data.porPedido ? ` · unos ${data.porPedido} mensajes por pedido` : ""}{data.fallidos ? ` · ${data.fallidos} no llegaron` : ""}</div>
-        <div className="text-xs text-gray-500">Meta cobra cada mensaje que se le envía al cliente (unos US${data.tarifas.restoLatinoamerica} en RD). Lo que escribe el cliente y el chat web son gratis.</div>
+        <div className="text-xs text-gray-500">Meta regala {data.gratisPorMes} mensajes al mes por número; después cobra cada mensaje al cliente (unos US${data.tarifas.restoLatinoamerica} en RD). Lo que escribe el cliente y el chat web son gratis.</div>
       </div>
       <label className="flex items-center justify-between gap-3 p-3 rounded-lg border border-gray-200 bg-white text-sm min-w-0">
         <span className="min-w-0">Avisar «Tu pedido va en camino» por WhatsApp<br /><span className="text-xs text-gray-500">Es 1 mensaje más por pedido. El aviso de «entregado» ya no se manda por WhatsApp.</span></span>

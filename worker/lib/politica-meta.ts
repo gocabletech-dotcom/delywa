@@ -67,3 +67,6 @@ export function tarifaPorMensaje(telefono: string): number {
   if (d.startsWith("1") && d.length === 11) return TARIFA_SERVICIO_USD.norteamerica;
   return TARIFA_SERVICIO_USD.restoLatinoamerica;
 }
+
+/** Meta regala 1,000 respuestas (mensajes de servicio) al mes por número; se cobra desde la 1,001. */
+export const GRATIS_POR_MES = 1000;

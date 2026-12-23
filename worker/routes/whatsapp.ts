@@ -15,7 +15,7 @@ import { graphUrl, http } from "../lib/whatsapp";
 import { getColmado, isOwnerOfColmado, updateColmadoWhatsappConfig } from "../storage/colmados";
 import { modoBotWhatsApp } from "../bot/whatsapp";
 import { llaveOpenAI } from "../lib/integraciones";
-import { TARIFA_SERVICIO_USD, tarifaPorMensaje } from "../lib/politica-meta";
+import { GRATIS_POR_MES, TARIFA_SERVICIO_USD, tarifaPorMensaje } from "../lib/politica-meta";
 
 // Conexión de WhatsApp de cada negocio: Meta (registro integrado).
 export const whatsappRoutes = new Hono<AppEnv>();
@@ -78,14 +78,17 @@ whatsappRoutes.get("/api/colmados/:id/whatsapp-uso", requireAuth, async (c) => {
     GROUP BY c.cliente_whatsapp`);
   const enviados = filas.reduce((a, f) => a + Number(f.enviados || 0), 0);
   const fallidos = filas.reduce((a, f) => a + Number(f.fallidos || 0), 0);
-  const costoUsd = filas.reduce((a, f) => a + Number(f.enviados || 0) * tarifaPorMensaje(f.tel), 0);
+  // Las primeras 1,000 del mes son gratis; el resto se cobra a la tarifa del país del cliente (promedio).
+  const costoBruto = filas.reduce((a, f) => a + Number(f.enviados || 0) * tarifaPorMensaje(f.tel), 0);
+  const cobrables = Math.max(0, enviados - GRATIS_POR_MES);
+  const costoUsd = enviados ? costoBruto * (cobrables / enviados) : 0;
   const [{ n: pedidos }] = await r.db.all<{ n: number }>(sql`
     SELECT COUNT(*) AS n FROM pedidos WHERE colmado_id = ${r.colmado.id} AND fecha_creacion >= ${desde}
       AND (notas LIKE '%WhatsApp%' OR cliente_whatsapp IN (SELECT cliente_whatsapp FROM whatsapp_conversaciones WHERE colmado_id = ${r.colmado.id}))`);
   return c.json({
     desde: new Date(desde).toISOString(), enviados, fallidos, costoUsd: Math.round(costoUsd * 100) / 100,
     pedidos: Number(pedidos || 0), porPedido: pedidos ? Math.round((enviados / Number(pedidos)) * 10) / 10 : null,
-    tarifas: TARIFA_SERVICIO_USD,
+    tarifas: TARIFA_SERVICIO_USD, gratisPorMes: GRATIS_POR_MES, gratisRestantes: Math.max(0, GRATIS_POR_MES - enviados),
     avisoEnCamino: (r.colmado.tecnologiasHabilitadas as any)?.avisoEnCamino !== false,
   });
 });

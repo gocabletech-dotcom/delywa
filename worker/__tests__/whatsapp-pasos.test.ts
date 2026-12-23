@@ -211,7 +211,8 @@ describe("WhatsApp con el bot por pasos (sin OpenAI)", () => {
     expect((await panel.request("POST", "/api/auth/login", { username: "uso@delywa.test", password: "dueno1234" })).status).toBe(200);
     const uso = (await panel.request("GET", `/api/colmados/${negocio.id}/whatsapp-uso`)).json;
     expect(uso.enviados).toBeGreaterThan(5);
-    expect(uso.costoUsd).toBeCloseTo(uso.enviados * 0.0113, 1); // todos los clientes de prueba son de RD (809)
+    expect(uso.costoUsd).toBe(0); // dentro de las 1,000 gratis del mes
+    expect(uso.gratisRestantes).toBe(1000 - uso.enviados);
     expect(uso.avisoEnCamino).toBe(true);
     expect((await panel.request("PUT", `/api/colmados/${negocio.id}/whatsapp-avisos`, { enCamino: false })).json).toEqual({ avisoEnCamino: false });
     const { avisoPorWhatsApp } = await import("../lib/pedido-servicio");
