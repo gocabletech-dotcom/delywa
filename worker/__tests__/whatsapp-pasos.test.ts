@@ -293,6 +293,17 @@ describe("WhatsApp con el bot por pasos (sin OpenAI)", () => {
       expect(pedido, todo()).toMatchObject({ metodoPago: "efectivo" });
     });
 
+    it("después de un pedido entregado, «Buenas noches» manda el formulario", async () => {
+      const tel = "18095550407";
+      await t.db.update(colmados).set({ tecnologiasHabilitadas: { meta: true, wabaId: "WABA-PRUEBA", flowPedidoId: "FLOW-PRUEBA", formularioPedido: true, avisoEnCamino: false } }).where(eq(colmados.id, negocio.id));
+      await recibir(nfm({ productos: "1 pan", entrega: "otra", direccion: "Calle 1, Ensanche Ozama", pago: "efectivo" }), tel);
+      const [pedido] = await pedidosDe(tel);
+      await t.db.update(pedidos).set({ estado: "entregado" }).where(eq(pedidos.id, pedido.id));
+      salientes = [];
+      await recibir(texto("Buenas noches"), tel);
+      expect(salientes[0]?.body?.interactive?.type).toBe("flow");
+    });
+
     it("se puede apagar: entonces contesta el bot por pasos", async () => {
       await t.db.update(colmados).set({ tecnologiasHabilitadas: { meta: true, wabaId: "WABA-PRUEBA", flowPedidoId: "FLOW-PRUEBA", formularioPedido: false } }).where(eq(colmados.id, negocio.id));
       await recibir(texto("hola"), "18095550406");

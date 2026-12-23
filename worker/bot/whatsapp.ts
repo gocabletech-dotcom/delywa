@@ -209,7 +209,8 @@ export async function atenderConFormulario(p: Base & { texto: string; flowId: st
   const { datos, guardar, respuestasPrevias } = await prepararSesion(p);
   const anotado = Array.isArray(datos.productosCapturados) && (datos.productosCapturados as any[]).length > 0;
   let libre = !anotado && ["inicial", "tomando_pedido", undefined, null].includes(datos.estadoConversacion as any);
-  if (!anotado && datos.estadoConversacion === "pedido_creado" && datos.pedidoId) {
+  // Pedido anterior ya terminado: lo anotado era de ese pedido, se empieza de nuevo.
+  if (datos.estadoConversacion === "pedido_creado" && datos.pedidoId) {
     const [pedido] = await db.select({ estado: pedidos.estado }).from(pedidos).where(eq(pedidos.id, Number(datos.pedidoId)));
     libre = !pedido || ["entregado", "cancelado", "retorno"].includes(pedido.estado);
   }
@@ -229,7 +230,7 @@ export async function atenderConFormulario(p: Base & { texto: string; flowId: st
   const envio = await conReintento(() => p.salida.formulario!({ flowId: p.flowId, token, texto, productosInicial: prellenado }));
   await guardarEnvio(p, `${texto}\n\n[Formulario de pedido]`, envio);
   if (!envio.ok) return true; // ya quedó el error en el panel; no se le manda más
-  await guardar({ respuestas: respuestasPrevias + 1, formularioEnviado: Date.now(), estadoConversacion: "tomando_pedido" } as any);
+  await guardar({ respuestas: respuestasPrevias + 1, formularioEnviado: Date.now(), estadoConversacion: "tomando_pedido", productosCapturados: [], pedidoId: null } as any);
   void telefono;
   return true;
 }
