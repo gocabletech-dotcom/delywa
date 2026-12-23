@@ -230,7 +230,7 @@ function BotWhatsApp({ colmadoId }: { colmadoId: number }) {
   );
 }
 
-type Uso = { formulario: { creado: boolean; activo: boolean; tieneCuenta: boolean }; enviados: number; fallidos: number; costoUsd: number; pedidos: number; porPedido: number | null; avisoEnCamino: boolean; tarifas: { restoLatinoamerica: number }; gratisPorMes: number; gratisRestantes: number };
+type Uso = { formulario: { creado: boolean; activo: boolean; tieneCuenta: boolean; error?: string | null }; enviados: number; fallidos: number; costoUsd: number; pedidos: number; porPedido: number | null; avisoEnCamino: boolean; tarifas: { restoLatinoamerica: number }; gratisPorMes: number; gratisRestantes: number };
 
 /** DELYWA: cuántos mensajes de WhatsApp salieron este mes y cuánto cobra Meta, más qué avisos se mandan. */
 function UsoWhatsApp({ colmadoId }: { colmadoId: number }) {
@@ -296,6 +296,7 @@ function FormularioPedido({ colmadoId, estado }: { colmadoId: number; estado: Us
           {creando ? "Creando…" : "Crear formulario en WhatsApp"}
         </Button>
       )}
+      {estado.error && <p className="text-xs text-red-600 break-words" data-testid="error-formulario">⚠️ Meta no aceptó la versión nueva del formulario: {estado.error}</p>}
       {estado.creado && <Button size="sm" variant="outline" onClick={crear} disabled={creando}>{creando ? "Creando…" : "Volver a crear"}</Button>}
     </div>
   );

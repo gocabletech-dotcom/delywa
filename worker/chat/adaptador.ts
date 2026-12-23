@@ -554,8 +554,15 @@ async function formularioAlDia(colmado: any, accessToken: string, flowId: string
   const tec = { ...((colmado.tecnologiasHabilitadas as any) || {}) };
   if (Number(tec.flowPedidoVersion || 1) >= VERSION_FORMULARIO || !tec.wabaId) return flowId;
   const f = await crearFormularioPedido({ accessToken }, String(tec.wabaId), colmado.nombre);
-  if (!f.ok) { console.error("[formulario] No se pudo actualizar:", f.error); return flowId; }
-  Object.assign(tec, { flowPedidoId: f.flowId, flowPedidoVersion: VERSION_FORMULARIO });
+  if (!f.ok) {
+    // Queda anotado para verlo en la página WhatsApp; se reintenta como mucho una vez por hora.
+    if (Date.now() - Number(tec.flowPedidoErrorEn || 0) < 3_600_000) return flowId;
+    console.error("[formulario] No se pudo actualizar:", f.error);
+    Object.assign(tec, { flowPedidoError: f.error.slice(0, 300), flowPedidoErrorEn: Date.now() });
+    await ctx().db.update(colmados).set({ tecnologiasHabilitadas: tec }).where(eq(colmados.id, colmado.id));
+    return flowId;
+  }
+  Object.assign(tec, { flowPedidoId: f.flowId, flowPedidoVersion: VERSION_FORMULARIO, flowPedidoError: null, flowPedidoErrorEn: null });
   await ctx().db.update(colmados).set({ tecnologiasHabilitadas: tec }).where(eq(colmados.id, colmado.id));
   colmado.tecnologiasHabilitadas = tec;
   return f.flowId;

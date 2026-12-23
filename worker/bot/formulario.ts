@@ -62,7 +62,8 @@ export async function crearFormularioPedido(c: Pick<CredencialesMeta, "accessTok
       method: "POST",
       headers: { Authorization: `Bearer ${c.accessToken}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        name: `Pedido Delywa - ${nombreNegocio}`.slice(0, 120),
+        // Meta no deja dos formularios con el mismo nombre en una cuenta: cada uno lleva versión y fecha.
+        name: `Pedido Delywa - ${nombreNegocio.slice(0, 80)} - v${VERSION_FORMULARIO} ${new Date().toISOString().slice(0, 16).replace("T", " ")}`,
         categories: ["OTHER"],
         flow_json: JSON.stringify(flowJsonPedido()),
         publish: true,

@@ -95,6 +95,7 @@ whatsappRoutes.get("/api/colmados/:id/whatsapp-uso", requireAuth, async (c) => {
       creado: Boolean((r.colmado.tecnologiasHabilitadas as any)?.flowPedidoId),
       activo: Boolean(formularioDe(r.colmado)),
       tieneCuenta: Boolean((r.colmado.tecnologiasHabilitadas as any)?.wabaId),
+      error: ((r.colmado.tecnologiasHabilitadas as any)?.flowPedidoError as string | null) || null,
     },
   });
 });
@@ -111,7 +112,7 @@ whatsappRoutes.post("/api/colmados/:id/formulario-whatsapp", requireAuth, async 
   if (!cred) return c.json({ error: "El negocio no tiene WhatsApp conectado." }, 400);
   const f = await crearFormularioPedido(cred, wabaId, r.colmado.nombre);
   if (!f.ok) return c.json({ error: `Meta no creó el formulario: ${f.error}` }, 502);
-  Object.assign(tec, { wabaId, flowPedidoId: f.flowId, flowPedidoVersion: VERSION_FORMULARIO, formularioPedido: true });
+  Object.assign(tec, { wabaId, flowPedidoId: f.flowId, flowPedidoVersion: VERSION_FORMULARIO, flowPedidoError: null, flowPedidoErrorEn: null, formularioPedido: true });
   await r.db.update(colmados).set({ tecnologiasHabilitadas: tec }).where(eq(colmados.id, r.colmado.id));
   return c.json({ flowId: f.flowId, activo: true });
 });
