@@ -226,6 +226,10 @@ negocioRoutes.patch("/api/colmados/:id", requireAuth, async (c) => {
   }
   // ITBIS y propina en los pedidos (los puede cambiar el dueño o la plataforma).
   if (body.vozActiva !== undefined) updateData.vozActiva = body.vozActiva === true;
+  if (body.vozConfirmar !== undefined) {
+    if (!["importante", "todo"].includes(body.vozConfirmar)) return c.json({ error: "Nivel de confirmación de voz no válido" }, 400);
+    updateData.vozConfirmar = body.vozConfirmar;
+  }
   if (body.cobrarImpuestos !== undefined) updateData.cobrarImpuestos = body.cobrarImpuestos === true;
   if (body.itbisModo !== undefined) {
     if (!(MODOS_ITBIS as readonly string[]).includes(String(body.itbisModo))) return c.json({ error: "Tasa de ITBIS no válida (general, reducida o exento)" }, 400);

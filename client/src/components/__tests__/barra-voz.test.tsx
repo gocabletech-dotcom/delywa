@@ -5,7 +5,7 @@ import type { PedidoVoz } from "@shared/voz";
 
 // Pedidos y frases inventados. El navegador se simula: no se usa ningún micrófono ni voz reales.
 const pedidos: PedidoVoz[] = [
-  { id: 10, clienteNombre: "Ana", productos: JSON.stringify([{ nombre: "pollo", cantidad: 2 }]), total: "0", totalConfirmado: null, tipoEntrega: "delivery", estado: "pendiente" },
+  { id: 10, clienteNombre: "Ana", productos: JSON.stringify([{ nombre: "pollo", cantidad: 2 }]), total: "0", totalConfirmado: null, tipoEntrega: "delivery", estado: "pendiente_confirmacion" },
   { id: 11, clienteNombre: "Pedro", productos: JSON.stringify([{ nombre: "arroz", cantidad: 1 }]), total: "0", totalConfirmado: "300", tipoEntrega: "pickup", estado: "listo" },
 ];
 let dicho: string[] = [];
@@ -28,9 +28,15 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); delete (window as any).SpeechRecognition; });
 
-function ver(onEnfocar = vi.fn(), enfocadoId: number | null = null) {
-  render(<BarraVoz colmadoId={1} pedidos={pedidos} moneda="RD$" enfocadoId={enfocadoId} onEnfocar={onEnfocar} />);
+function ver(onEnfocar = vi.fn(), enfocadoId: number | null = null, onAccion?: any) {
+  render(<BarraVoz colmadoId={1} pedidos={pedidos} moneda="RD$" enfocadoId={enfocadoId} onEnfocar={onEnfocar} onAccion={onAccion} />);
   return onEnfocar;
+}
+/** Dice una frase como si se hablara al micrófono: toca, el navegador entrega el texto y termina. */
+function hablar(frase: string) {
+  fireEvent.click(screen.getByTestId("btn-microfono"));
+  act(() => { reconocedor.onresult({ resultIndex: 0, results: [Object.assign([{ transcript: frase }], { isFinal: true })] }); });
+  act(() => { reconocedor.onend(); });
 }
 
 describe("Barra de voz", () => {
@@ -65,11 +71,19 @@ describe("Barra de voz", () => {
   it("si no entiende, lo dice y no enfoca nada", async () => {
     const enfocar = ver();
     fireEvent.click(screen.getByTestId("btn-microfono"));
-    act(() => { reconocedor.onresult({ resultIndex: 0, results: [Object.assign([{ transcript: "cancela el pedido 10" }], { isFinal: true })] }); });
+    act(() => { reconocedor.onresult({ resultIndex: 0, results: [Object.assign([{ transcript: "cuánto cuesta el arroz" }], { isFinal: true })] }); });
     act(() => { reconocedor.onend(); });
     await waitFor(() => screen.getByTestId("respuesta-voz"));
     expect(screen.getByTestId("respuesta-voz").textContent).toContain("No te entendí");
     expect(enfocar).toHaveBeenCalledWith(null);
+  });
+
+  it("una orden de cancelar pregunta antes y no hace nada si no hay «sí»", async () => {
+    const onAccion = vi.fn(async () => ({ ok: true }));
+    ver(vi.fn(), null, onAccion);
+    hablar("cancela el pedido 10");
+    await waitFor(() => expect(screen.getByTestId("respuesta-voz").textContent).toBe("¿Cancelo el pedido 10 de Ana? Di sí o no."));
+    expect(onAccion).not.toHaveBeenCalled();
   });
 
   it("avisa si no hay permiso de micrófono y se puede cerrar", async () => {
@@ -79,5 +93,39 @@ describe("Barra de voz", () => {
     expect(screen.getByTestId("error-voz").textContent).toContain("Permite el micrófono");
     fireEvent.click(screen.getByTestId("btn-cerrar-voz"));
     expect(screen.queryByTestId("panel-voz")).toBeNull();
+  });
+
+  it("una orden con dinero pregunta primero y solo la hace después del «sí»", async () => {
+    const onAccion = vi.fn(async () => ({ ok: true }));
+    ver(vi.fn(), 10, onAccion);
+    hablar("acéptalo en 450");
+    await waitFor(() => expect(screen.getByTestId("respuesta-voz").textContent).toContain("¿Confirmo el pedido 10 de Ana en 450 pesos, con el delivery incluido?"));
+    expect(onAccion).not.toHaveBeenCalled();
+    hablar("sí");
+    await waitFor(() => expect(onAccion).toHaveBeenCalledTimes(1));
+    expect(onAccion).toHaveBeenCalledWith(expect.objectContaining({ tipo: "confirmar", pedidoId: 10, total: 450 }));
+    await waitFor(() => expect(screen.getByTestId("respuesta-voz").textContent).toContain("Confirmado el pedido 10 en 450 pesos"));
+    expect(dicho.at(-1)).toContain("Confirmado el pedido 10");
+  });
+
+  it("«no» o cualquier otra cosa cancela la pregunta: un «sí» después no hace nada", async () => {
+    const onAccion = vi.fn(async () => ({ ok: true }));
+    ver(vi.fn(), 10, onAccion);
+    hablar("acéptalo en 450");
+    await waitFor(() => screen.getByTestId("respuesta-voz"));
+    hablar("no");
+    await waitFor(() => expect(screen.getByTestId("respuesta-voz").textContent).toBe("Listo, no hice nada."));
+    hablar("sí");
+    await waitFor(() => expect(screen.getByTestId("respuesta-voz").textContent).toContain("No tengo nada pendiente"));
+    expect(onAccion).not.toHaveBeenCalled();
+  });
+
+  it("si el servidor rechaza la orden, lo dice con su motivo", async () => {
+    const onAccion = vi.fn(async () => ({ ok: false, mensaje: "Este pedido ya fue confirmado" }));
+    ver(vi.fn(), 10, onAccion);
+    hablar("acéptalo en 450");
+    await waitFor(() => screen.getByTestId("respuesta-voz"));
+    hablar("sí");
+    await waitFor(() => expect(screen.getByTestId("respuesta-voz").textContent).toBe("No se pudo. Este pedido ya fue confirmado"));
   });
 });

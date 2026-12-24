@@ -55,6 +55,7 @@ import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
 import { BarraVoz } from "@/components/negocio/BarraVoz";
+import type { AccionVoz } from "@shared/voz";
 import NegocioLayout from "@/components/negocio/NegocioLayout";
 import { buildMapUrl } from "@/lib/mapUtils";
 
@@ -422,6 +423,7 @@ export default function PedidosPage() {
     descripcionCompartirPedido: string | null;
     simboloMoneda?: string;
     vozActiva?: boolean;
+    vozConfirmar?: string;
   }>({
     queryKey: ["colmado", colmadoId],
     queryFn: async () => {
@@ -775,6 +777,24 @@ export default function PedidosPage() {
   const pedidosParaVoz = pedidosActivos
     .filter((p: any) => !["entregado", "cancelado", "fusionado", "rechazado"].includes(p.estado))
     .slice().sort((a: any, b: any) => new Date(a.fechaCreacion).getTime() - new Date(b.fechaCreacion).getTime());
+  // Delywa por voz: las órdenes habladas usan las mismas rutas que los botones.
+  const hacerPorVoz = async (a: AccionVoz): Promise<{ ok: boolean; mensaje?: string }> => {
+    try {
+      if (a.tipo === "estado") await updateEstadoMutation.mutateAsync({ id: a.pedidoId, estado: a.estado! });
+      else if (a.tipo === "asignar") await asignarDeliveryMutation.mutateAsync({ pedidoId: a.pedidoId, deliveryId: a.deliveryId! });
+      else {
+        const res = await fetch(`/api/pedidos/${a.pedidoId}/confirmar`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ totalConfirmado: String(a.total) }) });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) return { ok: false, mensaje: data.error || "No se pudo confirmar el pedido." };
+        queryClient.invalidateQueries({ queryKey: ["pedidos"] });
+        if (data.necesitaEnvioManual) return { ok: true, mensaje: "Ojo: no pude avisarle al cliente por mensaje. Tienes que mandárselo a mano desde la pantalla." };
+      }
+      return { ok: true };
+    } catch (e: any) {
+      return { ok: false, mensaje: e?.message };
+    }
+  };
+  const repartidoresVoz = (Array.isArray(deliveries) ? deliveries : []).filter((d: any) => d.estado !== "inactivo").map((d: any) => ({ id: d.id, nombre: d.nombre }));
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [pedidoParaConfirmar, setPedidoParaConfirmar] = useState<any>(null);
   const [totalConfirmado, setTotalConfirmado] = useState("");
@@ -3089,7 +3109,7 @@ export default function PedidosPage() {
         </DialogContent>
       </Dialog>
       {colmadoData && colmadoData.vozActiva !== false && (
-        <BarraVoz colmadoId={colmadoId} pedidos={pedidosParaVoz} moneda={moneda} enfocadoId={focoVozId} onEnfocar={setFocoVozId} />
+        <BarraVoz colmadoId={colmadoId} pedidos={pedidosParaVoz} moneda={moneda} enfocadoId={focoVozId} onEnfocar={setFocoVozId} repartidores={repartidoresVoz} confirmar={colmadoData.vozConfirmar === "todo" ? "todo" : "importante"} onAccion={hacerPorVoz} />
       )}
     </NegocioLayout>
   );

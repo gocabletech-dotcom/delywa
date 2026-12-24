@@ -102,6 +102,7 @@ type Colmado = {
   impuesto: string | null;
   cobrarImpuestos?: boolean;
   vozActiva?: boolean;
+  vozConfirmar?: string;
   itbisModo?: string;
   propinaModo?: string;
   logo: string | null;
@@ -174,6 +175,7 @@ export default function SettingsPage() {
     impuesto: "0",
     cobrarImpuestos: false,
     vozActiva: true,
+    vozConfirmar: "importante",
     itbisModo: "general",
     propinaModo: "segun_tipo",
     logo: "",
@@ -353,6 +355,7 @@ export default function SettingsPage() {
         impuesto: colmado.impuesto || "0",
         cobrarImpuestos: !!colmado.cobrarImpuestos,
         vozActiva: colmado.vozActiva !== false,
+        vozConfirmar: colmado.vozConfirmar === "todo" ? "todo" : "importante",
         itbisModo: colmado.itbisModo || "general",
         propinaModo: colmado.propinaModo || "segun_tipo",
         logo: colmado.logo || "",
@@ -858,6 +861,21 @@ export default function SettingsPage() {
                       <b>Manejar los pedidos por voz.</b> Muestra un micrófono en Pedidos para que Delywa te lea los pedidos y te conteste hablando. Solo escucha cuando tocas el micrófono.
                     </span>
                   </label>
+                  {formData.vozActiva !== false && (
+                    <div className="space-y-1 pl-6">
+                      <label htmlFor="voz-confirmar" className="text-sm font-medium">¿Cuándo te pregunta «sí o no» antes de hacer algo?</label>
+                      <select
+                        id="voz-confirmar"
+                        value={formData.vozConfirmar === "todo" ? "todo" : "importante"}
+                        onChange={(e) => handleInputChange("vozConfirmar", e.target.value)}
+                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                        data-testid="select-voz-confirmar"
+                      >
+                        <option value="importante">Solo en lo importante: confirmar con total, cancelar, entregar y mandar con repartidor</option>
+                        <option value="todo">Siempre, también al preparar y marcar listo</option>
+                      </select>
+                    </div>
+                  )}
                   <p className="text-xs text-slate-500">Para entender lo que dices, tu navegador puede enviar el audio al servicio de voz de Google o Apple. En iPhone y iPad se usa la inteligencia artificial de Cloudflare. Delywa no guarda el audio.</p>
                 </div>
                 <div className="rounded-lg border p-4 space-y-3" data-testid="bloque-impuestos-pedidos">

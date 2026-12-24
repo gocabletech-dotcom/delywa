@@ -4,7 +4,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { colmados, planes } from "@shared/schema";
-import { AYUDA, dineroHablado, ejecutar, interpretar, numeroDePalabras, pedidoHablado, productosHablados, type PedidoVoz } from "@shared/voz";
+import { AYUDA, dineroHablado, ejecutar, type ContextoVoz, interpretar, numeroDePalabras, pedidoHablado, productosHablados, type PedidoVoz } from "@shared/voz";
 import { createTestApp } from "./helpers";
 import { createUser } from "../storage/users";
 import { workersAI } from "../bot/ia";
@@ -37,7 +37,7 @@ describe("interpretar: frases dominicanas", () => {
   ];
   for (const [frase, esperado] of casos) it(`«${frase}»`, () => expect(interpretar(frase)).toMatchObject(esperado));
   it("lo que no entiende no se adivina", () => {
-    for (const f of ["", "hola buenas", "cuánto cuesta el arroz", "cancela el pedido 5", "asdf"]) expect(interpretar(f).intencion).toBe("desconocido");
+    for (const f of ["", "hola buenas", "cuánto cuesta el arroz", "asdf", "gracias por todo amigo"]) expect(interpretar(f).intencion).toBe("desconocido");
   });
   it("números en palabras y dígitos", () => {
     expect(numeroDePalabras("treinta y cinco")).toBe(35);
@@ -87,7 +87,7 @@ describe("hablar y navegar los pedidos", () => {
     expect(ejecutar({ intencion: "leer_pedido", numero: 99 }, base).respuesta).toContain("No encuentro el pedido 99");
     expect(ejecutar({ intencion: "leer_pedido", nombre: "pedro" }, base).enfocadoId).toBe(11);
     const dos = ejecutar({ intencion: "leer_pedido", nombre: "ana" }, base);
-    expect(dos.respuesta).toBe("Hay 2 pedidos de ana: el 10, el 12. Dime el número.");
+    expect(dos.respuesta).toBe("Hay 2 pedidos de ana: el 10, el 12. Dime cuál.");
     expect(dos.enfocadoId).toBeNull();
     expect(ejecutar({ intencion: "leer_pedido", nombre: "luis" }, base).respuesta).toContain("No encuentro un pedido de luis");
   });
@@ -101,6 +101,102 @@ describe("hablar y navegar los pedidos", () => {
   });
   it("Fase 1 no cambia nada: «sí» sin nada pendiente no hace nada", () => {
     expect(ejecutar({ intencion: "si" }, base).respuesta).toBe("No tengo nada pendiente que confirmar.");
+  });
+});
+
+describe("interpretar: órdenes que cambian pedidos", () => {
+  const casos: Array<[string, object]> = [
+    ["acéptalo en 450", { intencion: "aceptar", monto: 450 }],
+    ["acepta el pedido 214 en cuatrocientos cincuenta", { intencion: "aceptar", numero: 214, monto: 450 }],
+    ["confirma el de Ana por 1,200 pesos", { intencion: "aceptar", nombre: "ana", monto: 1200 }],
+    ["acéptalo", { intencion: "aceptar" }],
+    ["empieza a preparar", { intencion: "preparar" }],
+    ["prepara el pedido 12", { intencion: "preparar", numero: 12 }],
+    ["ese está listo", { intencion: "listo" }],
+    ["márcalo listo", { intencion: "listo" }],
+    ["ya está listo el de Pedro", { intencion: "listo", nombre: "pedro" }],
+    ["mándalo con Juan", { intencion: "asignar", repartidor: "juan" }],
+    ["asígnalo a Juan Pérez", { intencion: "asignar", repartidor: "juan perez" }],
+    ["entregado", { intencion: "entregado" }],
+    ["cancela el pedido 5", { intencion: "cancelar", numero: 5 }],
+    ["cancélalo", { intencion: "cancelar" }],
+    ["confirma el pago", { intencion: "pago" }],
+    ["cuántos pedidos listos hay", { intencion: "contar" }],
+  ];
+  for (const [frase, esperado] of casos) it(`«${frase}»`, () => expect(interpretar(frase)).toMatchObject(esperado));
+  it("«para» y «ya» solos callan, pero dentro de una orden no", () => {
+    expect(interpretar("para").intencion).toBe("callar");
+    expect(interpretar("ya").intencion).toBe("callar");
+    expect(interpretar("mándalo para Juan").intencion).not.toBe("callar");
+    expect(interpretar("ya está listo").intencion).toBe("listo");
+  });
+});
+
+describe("ejecutar órdenes: confirmar, no adivinar y no pasarse", () => {
+  const nuevo = p(20, "Lucía", { estado: "pendiente_confirmacion" });
+  const porPreparar = p(21, "Mario", { estado: "pendiente" });
+  const enCocina = p(22, "Nelly", { estado: "en_preparacion" });
+  const listoDelivery = p(23, "Omar", { estado: "listo" });
+  const listoPickup = p(24, "Paola", { estado: "listo", tipoEntrega: "pickup" });
+  const pedidos = [nuevo, porPreparar, enCocina, listoDelivery, listoPickup];
+  const repartidores = [{ id: 1, nombre: "Juan Pérez" }, { id: 2, nombre: "Juana Díaz" }, { id: 3, nombre: "Luis" }];
+  const ctx = (extra: Partial<ContextoVoz> = {}): ContextoVoz => ({ pedidos, enfocadoId: null, ultima: "", repartidores, ...extra });
+
+  it("sin pedido resaltado ni nombre, pregunta de cuál: nunca actúa sobre «el primero»", () => {
+    const r = ejecutar({ intencion: "listo" }, ctx());
+    expect(r.respuesta).toContain("¿De cuál pedido?");
+    expect(r.correr).toBeUndefined(); expect(r.pedir).toBeUndefined();
+  });
+  it("confirmar con total: repite el monto y espera «sí»; solo entonces corre", () => {
+    const r = ejecutar({ intencion: "aceptar", monto: 450 }, ctx({ enfocadoId: 20 }));
+    expect(r.respuesta).toBe("¿Confirmo el pedido 20 de Lucía en 450 pesos, con el delivery incluido? Se le avisa al cliente. Di sí o no.");
+    expect(r.pedir).toMatchObject({ tipo: "confirmar", pedidoId: 20, total: 450 });
+    expect(r.correr).toBeUndefined();
+    const si = ejecutar({ intencion: "si" }, ctx({ enfocadoId: 20, pendiente: r.pedir }));
+    expect(si.correr).toMatchObject({ tipo: "confirmar", pedidoId: 20, total: 450 });
+    expect(ejecutar({ intencion: "no" }, ctx({ enfocadoId: 20, pendiente: r.pedir })).respuesta).toBe("Listo, no hice nada.");
+  });
+  it("sin monto pregunta cuánto; un monto absurdo se rechaza", () => {
+    expect(ejecutar({ intencion: "aceptar" }, ctx({ enfocadoId: 20 })).respuesta).toContain("¿En cuánto confirmo el pedido 20");
+    expect(ejecutar({ intencion: "aceptar", monto: 9_999_999 }, ctx({ enfocadoId: 20 })).respuesta).toContain("No entendí bien el monto");
+  });
+  it("no confirma lo que ya está confirmado", () => {
+    expect(ejecutar({ intencion: "aceptar", numero: 21, monto: 100 }, ctx()).respuesta).toBe("El pedido 21 ya está por preparar.");
+  });
+  it("preparar y listo corren directo en «importante» y preguntan en «todo»", () => {
+    const a = ejecutar({ intencion: "preparar", numero: 21 }, ctx());
+    expect(a.correr).toMatchObject({ tipo: "estado", pedidoId: 21, estado: "en_preparacion" });
+    const b = ejecutar({ intencion: "listo", numero: 22 }, ctx());
+    expect(b.correr).toMatchObject({ estado: "listo" });
+    const c = ejecutar({ intencion: "listo", numero: 22 }, ctx({ confirmar: "todo" }));
+    expect(c.correr).toBeUndefined();
+    expect(c.pedir).toMatchObject({ estado: "listo" });
+    expect(c.respuesta).toContain("Di sí o no");
+  });
+  it("respeta el orden de los estados", () => {
+    expect(ejecutar({ intencion: "listo", numero: 21 }, ctx()).respuesta).toContain("está por preparar, así que no puedo marcarlo listo");
+    expect(ejecutar({ intencion: "preparar", numero: 22 }, ctx()).correr).toBeUndefined();
+    expect(ejecutar({ intencion: "entregado", numero: 21 }, ctx()).pedir).toBeUndefined();
+  });
+  it("entregar y cancelar siempre preguntan", () => {
+    expect(ejecutar({ intencion: "entregado", numero: 24 }, ctx()).pedir).toMatchObject({ estado: "entregado" });
+    const c = ejecutar({ intencion: "cancelar", numero: 23 }, ctx());
+    expect(c.pedir).toMatchObject({ estado: "cancelado" });
+    expect(c.respuesta).toBe("¿Cancelo el pedido 23 de Omar? Di sí o no.");
+  });
+  it("mandar con repartidor: busca por nombre, pregunta si hay dos y no manda pickup ni pedidos sin terminar", () => {
+    const ok = ejecutar({ intencion: "asignar", numero: 23, repartidor: "luis" }, ctx());
+    expect(ok.pedir).toMatchObject({ tipo: "asignar", pedidoId: 23, deliveryId: 3 });
+    expect(ok.respuesta).toContain("Se le avisa al repartidor y al cliente");
+    expect(ejecutar({ intencion: "asignar", numero: 23, repartidor: "juan" }, ctx()).respuesta).toBe("Hay 2 repartidores con ese nombre: Juan Pérez, Juana Díaz. Dime el nombre completo.");
+    expect(ejecutar({ intencion: "asignar", numero: 23, repartidor: "pepe" }, ctx()).respuesta).toContain("No encuentro un repartidor");
+    expect(ejecutar({ intencion: "asignar", numero: 23 }, ctx()).respuesta).toContain("¿Con cuál repartidor");
+    expect(ejecutar({ intencion: "asignar", numero: 24, repartidor: "luis" }, ctx()).respuesta).toContain("no lleva repartidor");
+    expect(ejecutar({ intencion: "asignar", numero: 22, repartidor: "luis" }, ctx()).respuesta).toContain("no puedo mandarlo con un repartidor");
+  });
+  it("«sí» vencido o sin pregunta no hace nada; el pago no se confirma por voz", () => {
+    expect(ejecutar({ intencion: "si" }, ctx()).correr).toBeUndefined();
+    expect(ejecutar({ intencion: "pago" }, ctx()).respuesta).toContain("en pantalla");
   });
 });
 
@@ -143,6 +239,9 @@ describe("transcribir la voz en el servidor", () => {
     expect((await dueno.request("POST", `/api/colmados/${colmado.id}/voz/transcribir`, { audioData: audio })).status).toBe(409);
     expect((await dueno.request("GET", `/api/colmados/${colmado.id}`)).json.vozActiva).toBe(false);
     await dueno.request("PATCH", `/api/colmados/${colmado.id}`, { vozActiva: true });
+    expect((await dueno.request("PATCH", `/api/colmados/${colmado.id}`, { vozConfirmar: "mucho" })).status).toBe(400);
+    expect((await dueno.request("PATCH", `/api/colmados/${colmado.id}`, { vozConfirmar: "todo" })).status).toBe(200);
+    expect((await dueno.request("GET", `/api/colmados/${colmado.id}`)).json.vozConfirmar).toBe("todo");
     expect((await dueno.request("POST", `/api/colmados/${colmado.id}/voz/transcribir`, { audioData: audio })).status).toBe(200);
   });
   it("sin voz de IA conectada avisa con claridad", async () => {

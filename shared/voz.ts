@@ -1,11 +1,13 @@
-// Delywa por voz · Fase 1: entender lo que dice el colmadero y contestarle en palabras.
+// Delywa por voz: entender lo que dice el colmadero y contestarle en palabras (Fase 1: leer y navegar; Fase 2: acciones con confirmación).
 // Todo son funciones puras (sin navegador ni red) para poder probarlas con frases inventadas.
-// Primero reglas; la IA no interviene aquí. Fase 1 solo lee y navega: no cambia ningún pedido.
+// Primero reglas; la IA no interviene aquí. Las acciones nunca se ejecutan solas: pasan por ejecutar(), que decide si pregunta antes.
 
 export type Intencion =
-  | "contar" | "leer_pendientes" | "siguiente" | "anterior" | "leer_pedido" | "repetir" | "ayuda" | "callar" | "si" | "no" | "desconocido";
+  | "contar" | "leer_pendientes" | "siguiente" | "anterior" | "leer_pedido" | "repetir" | "ayuda" | "callar" | "si" | "no" | "desconocido"
+  | "aceptar" | "preparar" | "listo" | "entregado" | "cancelar" | "asignar" | "pago";
 
-export interface Comando { intencion: Intencion; numero?: number; nombre?: string }
+/** numero y nombre dicen de qué pedido se habla; sin ellos se usa el que está resaltado. */
+export interface Comando { intencion: Intencion; numero?: number; nombre?: string; monto?: number; repartidor?: string }
 
 export const sinAcentos = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "");
 /** Minúsculas, sin acentos ni signos; los espacios sobrantes se quitan. */
@@ -34,19 +36,53 @@ export function numeroDePalabras(texto: string): number | null {
 
 const tiene = (t: string, ...frases: string[]) => frases.some((f) => new RegExp(`(^|\\s)${f}(\\s|$)`).test(t));
 
+
+const PARADA = "(?:en|por|a|con|total|para)";
+
+/** De qué pedido se habla: «el pedido 214», «el 214», «el de Ana». Sin nada de eso, el que está resaltado. */
+function objetivoDe(t: string): { numero?: number; nombre?: string } {
+  const p = t.match(new RegExp(`\\b(?:pedido|orden)\\s+(?:numero\\s+)?([a-z0-9 ]+?)(?=\\s+${PARADA}\\b|$)`));
+  if (p) { const n = numeroDePalabras(p[1]); if (n !== null && n > 0) return { numero: n }; }
+  const e = t.match(/\bel\s+(\d+)\b/);
+  if (e) return { numero: Number(e[1]) };
+  const q = t.match(new RegExp(`\\b(?:el|la)\\s+de\\s+(?:dona\\s+|don\\s+)?([a-z]+(?:\\s+[a-z]+)?)(?=\\s+${PARADA}\\b|$)`));
+  if (q) return { nombre: q[1] };
+  return {};
+}
+
+/** Órdenes que cambian un pedido. Devuelve null si la frase no es una orden. */
+function interpretarAccion(t: string, _crudo: string): Comando | null {
+  if (/\b(pago|pagado|pago ya|comprobante|transferencia)\b/.test(t) && /\b(confirma|confirmalo|aprueba|aprobalo|acepta|marca|marcalo|ya pago|revisa)\b/.test(t)) return { intencion: "pago" };
+  if (/\b(cancela|cancelalo|cancelala|anula|anulalo|anulala|rechaza|rechazalo|rechazala)\b/.test(t)) return { intencion: "cancelar", ...objetivoDe(t) };
+  if (/\b(acepta|aceptalo|aceptala|confirma|confirmalo|confirmala|aprueba|aprobalo|aprobala)\b/.test(t)) {
+    const partes = t.split(new RegExp(`\\b(?:en|por|a|total)\\b`));
+    const cola = partes.length > 1 ? partes[partes.length - 1].replace(/\bpesos?\b/g, "").trim() : "";
+    const monto = cola ? numeroDePalabras(cola) : null;
+    return { intencion: "aceptar", ...objetivoDe(t), ...(monto && monto > 0 ? { monto } : {}) };
+  }
+  const asig = t.match(/\b(?:mandalo|mandala|envialo|enviala|asignalo|asignala|asigna|dalo|daselo|daselas|llevalo|que lo lleve|que lo lleva|manda|envia)\b.*?\b(?:con|a|lleve|lleva)\s+([a-z]+(?:\s+[a-z]+)?)$/);
+  if (asig) return { intencion: "asignar", repartidor: asig[1], ...objetivoDe(t.replace(/\b(?:con|a)\s+[a-z]+(?:\s+[a-z]+)?$/, "")) };
+  if (/\b(mandalo|mandala|envialo|enviala|asignalo|asignala|daselo|llevalo)\b/.test(t)) return { intencion: "asignar", ...objetivoDe(t) };
+  if (/\b(prepara|preparalo|preparala|a preparar|empieza a preparar|empezar a preparar|en preparacion|cocinalo|ponlo a preparar|empiezalo)\b/.test(t)) return { intencion: "preparar", ...objetivoDe(t) };
+  if (/\b(entregado|entregada|entregalo|lo entregaron|lo entregue|ya entregue|ya lo entregaron|entregaron)\b/.test(t)) return { intencion: "entregado", ...objetivoDe(t) };
+  if (/\b(listo|lista|terminado|terminada|despachado)\b/.test(t) && !/\b(cuantos|cuantas|hay|tengo|pedidos)\b/.test(t)) return { intencion: "listo", ...objetivoDe(t) };
+  return null;
+}
+
 /** Entiende una frase corta del colmadero. Lo que no reconoce es «desconocido»: nunca se adivina. */
 export function interpretar(texto: string): Comando {
-  const t = normalizar(texto);
+  const crudo = String(texto ?? "").replace(/(\d)[,.](\d{3})(?!\d)/g, "$1$2"); // «1,200» es mil doscientos
+  const t = normalizar(crudo);
   if (!t) return { intencion: "desconocido" };
   if (/^(si|sii+|claro|dale|correcto|afirmativo|confirmo|eso es|ok|okay)$/.test(t)) return { intencion: "si" };
   if (/^(no|nop|negativo|nada|olvidalo|dejalo asi)$/.test(t)) return { intencion: "no" };
-  if (tiene(t, "callate", "silencio", "para", "parate", "basta", "calla", "cancela la lectura", "deja de hablar", "ya") && t.split(" ").length <= 4) return { intencion: "callar" };
-  // Órdenes que cambian cosas llegan en la Fase 2: por ahora no se confunden con «leer».
-  if (/\b(cancela|cancelalo|acepta|aceptalo|confirma|confirmalo|manda|mandalo|asigna|cobra|elimina|borra|anula|marca|pon|cambia|rechaza|entrega|despacha)\b/.test(t)) return { intencion: "desconocido" };
+  if (/^(callate|silencio|para|parate|basta|calla|deja de hablar|ya|cancela la lectura|ya esta bien|gracias)$/.test(t)) return { intencion: "callar" };
   if (tiene(t, "que hay de nuevo")) return { intencion: "leer_pendientes" };
   if (tiene(t, "ayuda", "que puedo decir", "que puedes hacer", "que comandos", "como te uso")) return { intencion: "ayuda" };
   if (tiene(t, "repite", "repitelo", "repiteme", "otra vez", "de nuevo", "como dijiste", "no te oi", "no entendi")) return { intencion: "repetir" };
   if (/(cuantos|cuantas|cuanto)\b.*\b(pedidos?|pendientes?|ordenes|tengo|hay|faltan)/.test(t) || tiene(t, "cuantos pedidos hay")) return { intencion: "contar" };
+  const accion = interpretarAccion(t, crudo);
+  if (accion) return accion;
   if (tiene(t, "el siguiente", "siguiente", "proximo", "el proximo", "el que sigue", "el otro", "pasa al otro", "pasalo")) return { intencion: "siguiente" };
   if (tiene(t, "el anterior", "anterior", "el de antes", "regresa", "vuelve atras", "el que estaba")) return { intencion: "anterior" };
   // «léeme el pedido 214», «el 214», «pedido doscientos catorce»
@@ -115,55 +151,153 @@ export function pedidoHablado(p: PedidoVoz, moneda = "RD$"): string {
 
 // ---------- Ejecutar el comando sobre la lista de pedidos ----------
 
-export interface ContextoVoz { pedidos: PedidoVoz[]; enfocadoId: number | null; ultima: string; moneda?: string }
-export interface ResultadoVoz { respuesta: string; enfocadoId: number | null; callar?: boolean }
+/** Lo que el panel debe hacer. Nunca se arma con texto libre de la IA: sale solo de las órdenes de arriba. */
+export interface AccionVoz {
+  tipo: "estado" | "confirmar" | "asignar";
+  pedidoId: number;
+  estado?: string;
+  total?: number;
+  deliveryId?: number;
+  /** Lo que se dice si sale bien. */
+  hecho: string;
+}
 
-export const AYUDA = "Puedes decir: lee los pendientes, cuántos pedidos tengo, el siguiente, el anterior, el pedido 214, el de Ana, repite, o cállate.";
+export interface Repartidor { id: number; nombre: string }
+export type NivelConfirmacion = "importante" | "todo";
+
+export interface ContextoVoz {
+  pedidos: PedidoVoz[]; enfocadoId: number | null; ultima: string; moneda?: string;
+  /** Orden que se preguntó y espera «sí» o «no». */
+  pendiente?: AccionVoz | null;
+  repartidores?: Repartidor[];
+  /** «importante»: pregunta antes de confirmar con total, cancelar, entregar y mandar con repartidor. «todo»: pregunta siempre. */
+  confirmar?: NivelConfirmacion;
+}
+export interface ResultadoVoz {
+  respuesta: string; enfocadoId: number | null; callar?: boolean;
+  /** Hacerla ya. */
+  correr?: AccionVoz;
+  /** Preguntar primero: la respuesta es la pregunta y la orden queda esperando «sí». */
+  pedir?: AccionVoz;
+}
+
+export const AYUDA = "Puedes decir: lee los pendientes, el siguiente, el pedido 214, el de Ana. Para actuar: acéptalo en 450, empieza a preparar, está listo, mándalo con Juan, entregado, o cancélalo. Y repite, o cállate.";
 
 /** Mismo texto de ayuda en fichas tocables en pantalla. */
-export const SUGERENCIAS = ["Lee los pendientes", "¿Cuántos pedidos tengo?", "El siguiente", "El anterior", "Repite"];
+export const SUGERENCIAS = ["Lee los pendientes", "¿Cuántos pedidos tengo?", "El siguiente", "El anterior", "Empieza a preparar", "Está listo", "Repite"];
+
+const MAX_MONTO = 500_000;
+const FINALES = ["entregado", "cancelado", "fusionado", "retorno", "rechazado"];
 
 export function ejecutar(cmd: Comando, ctx: ContextoVoz): ResultadoVoz {
   const { pedidos, enfocadoId, ultima } = ctx;
   const moneda = ctx.moneda ?? "RD$";
+  const nivel = ctx.confirmar ?? "importante";
   const idx = enfocadoId === null ? -1 : pedidos.findIndex((p) => p.id === enfocadoId);
   const leer = (i: number): ResultadoVoz => ({ respuesta: pedidoHablado(pedidos[i], moneda), enfocadoId: pedidos[i].id });
   const sinPedidos = "No tienes pedidos activos ahora mismo.";
+  const aqui = (respuesta: string): ResultadoVoz => ({ respuesta, enfocadoId });
+
+  /** El pedido al que se refiere la orden: el que se nombró o, si no, el resaltado. Nunca «el primero». */
+  const objetivo = (): { p: PedidoVoz } | { error: string } => {
+    if (cmd.numero !== undefined) {
+      const p = pedidos.find((x) => x.id === cmd.numero);
+      return p ? { p } : { error: `No encuentro el pedido ${cmd.numero} entre los activos.` };
+    }
+    if (cmd.nombre) {
+      const buscado = normalizar(cmd.nombre);
+      const hallados = pedidos.filter((x) => normalizar(x.clienteNombre).includes(buscado));
+      if (hallados.length === 0) return { error: `No encuentro un pedido de ${cmd.nombre}.` };
+      if (hallados.length > 1) return { error: `Hay ${hallados.length} pedidos de ${cmd.nombre}: ${hallados.map((x) => `el ${x.id}`).join(", ")}. Dime cuál.` };
+      return { p: hallados[0] };
+    }
+    const p = idx === -1 ? undefined : pedidos[idx];
+    return p ? { p } : { error: "¿De cuál pedido? Dime el número o el nombre del cliente." };
+  };
+
+  /** Pregunta o hace, según el nivel. Los que ya preguntan por su naturaleza se marcan con «importante». */
+  const decidir = (p: PedidoVoz, accion: AccionVoz, pregunta: string, importante: boolean): ResultadoVoz =>
+    importante || nivel === "todo" ? { respuesta: `${pregunta} Di sí o no.`, enfocadoId: p.id, pedir: accion } : { respuesta: "", enfocadoId: p.id, correr: accion };
+  const noPuede = (p: PedidoVoz, queHace: string): ResultadoVoz => ({ respuesta: `El pedido ${p.id} está ${estadoHablado(p.estado)}, así que no puedo ${queHace} todavía.`, enfocadoId: p.id });
+
   switch (cmd.intencion) {
     case "contar": {
       const n = pedidos.length;
-      return { respuesta: n === 0 ? sinPedidos : n === 1 ? "Tienes un pedido activo." : `Tienes ${n} pedidos activos.`, enfocadoId };
+      return aqui(n === 0 ? sinPedidos : n === 1 ? "Tienes un pedido activo." : `Tienes ${n} pedidos activos.`);
     }
-    case "leer_pendientes": {
-      if (!pedidos.length) return { respuesta: sinPedidos, enfocadoId };
-      return leer(0);
-    }
+    case "leer_pendientes": return pedidos.length ? leer(0) : aqui(sinPedidos);
     case "siguiente": {
-      if (!pedidos.length) return { respuesta: sinPedidos, enfocadoId };
+      if (!pedidos.length) return aqui(sinPedidos);
       if (idx === -1) return leer(0);
-      if (idx >= pedidos.length - 1) return { respuesta: "Ese es el último pedido.", enfocadoId };
-      return leer(idx + 1);
+      return idx >= pedidos.length - 1 ? aqui("Ese es el último pedido.") : leer(idx + 1);
     }
     case "anterior": {
-      if (!pedidos.length) return { respuesta: sinPedidos, enfocadoId };
-      if (idx <= 0) return { respuesta: idx === -1 ? "Todavía no hemos empezado. Di: lee los pendientes." : "Ese es el primer pedido.", enfocadoId };
+      if (!pedidos.length) return aqui(sinPedidos);
+      if (idx <= 0) return aqui(idx === -1 ? "Todavía no hemos empezado. Di: lee los pendientes." : "Ese es el primer pedido.");
       return leer(idx - 1);
     }
     case "leer_pedido": {
-      if (cmd.numero !== undefined) {
-        const i = pedidos.findIndex((p) => p.id === cmd.numero);
-        return i === -1 ? { respuesta: `No encuentro el pedido ${cmd.numero} entre los activos.`, enfocadoId } : leer(i);
-      }
-      const buscado = normalizar(cmd.nombre ?? "");
-      const hallados = pedidos.map((p, i) => ({ p, i })).filter(({ p }) => buscado && normalizar(p.clienteNombre).includes(buscado));
-      if (hallados.length === 0) return { respuesta: `No encuentro un pedido de ${cmd.nombre}.`, enfocadoId };
-      if (hallados.length > 1) return { respuesta: `Hay ${hallados.length} pedidos de ${cmd.nombre}: ${hallados.map(({ p }) => `el ${p.id}`).join(", ")}. Dime el número.`, enfocadoId };
-      return leer(hallados[0].i);
+      const o = objetivo();
+      if ("error" in o) return aqui(o.error);
+      return leer(pedidos.indexOf(o.p));
     }
-    case "repetir": return { respuesta: ultima || "Todavía no he dicho nada.", enfocadoId };
-    case "ayuda": return { respuesta: AYUDA, enfocadoId };
+    case "repetir": return aqui(ultima || "Todavía no he dicho nada.");
+    case "ayuda": return aqui(AYUDA);
     case "callar": return { respuesta: "", enfocadoId, callar: true };
-    case "si": case "no": return { respuesta: "No tengo nada pendiente que confirmar.", enfocadoId };
-    default: return { respuesta: "No te entendí. Di «ayuda» para ver lo que puedo hacer.", enfocadoId };
+    case "si": {
+      if (!ctx.pendiente) return aqui("No tengo nada pendiente que confirmar.");
+      return { respuesta: "", enfocadoId: ctx.pendiente.pedidoId, correr: ctx.pendiente };
+    }
+    case "no": return aqui(ctx.pendiente ? "Listo, no hice nada." : "No tengo nada pendiente que confirmar.");
+
+    case "aceptar": {
+      const o = objetivo(); if ("error" in o) return aqui(o.error);
+      const { p } = o;
+      if (p.estado !== "pendiente_confirmacion") return aqui(`El pedido ${p.id} ya está ${estadoHablado(p.estado)}.`);
+      if (cmd.monto === undefined) return { respuesta: `¿En cuánto confirmo el pedido ${p.id} de ${p.clienteNombre}? Di por ejemplo: acéptalo en 450.`, enfocadoId: p.id };
+      if (cmd.monto <= 0 || cmd.monto > MAX_MONTO) return { respuesta: "No entendí bien el monto. Dímelo otra vez.", enfocadoId: p.id };
+      const conDelivery = p.tipoEntrega !== "pickup" ? ", con el delivery incluido" : "";
+      const accion: AccionVoz = { tipo: "confirmar", pedidoId: p.id, total: cmd.monto, hecho: `Confirmado el pedido ${p.id} en ${dineroHablado(cmd.monto, moneda)}. Se le avisa al cliente.` };
+      return decidir(p, accion, `¿Confirmo el pedido ${p.id} de ${p.clienteNombre} en ${dineroHablado(cmd.monto, moneda)}${conDelivery}? Se le avisa al cliente.`, true);
+    }
+    case "preparar": {
+      const o = objetivo(); if ("error" in o) return aqui(o.error);
+      const { p } = o;
+      if (p.estado !== "pendiente") return noPuede(p, "empezar a prepararlo");
+      return decidir(p, { tipo: "estado", pedidoId: p.id, estado: "en_preparacion", hecho: `Listo, el pedido ${p.id} de ${p.clienteNombre} está en preparación.` }, `¿Empiezo a preparar el pedido ${p.id}?`, false);
+    }
+    case "listo": {
+      const o = objetivo(); if ("error" in o) return aqui(o.error);
+      const { p } = o;
+      if (p.estado !== "en_preparacion") return noPuede(p, "marcarlo listo");
+      return decidir(p, { tipo: "estado", pedidoId: p.id, estado: "listo", hecho: `Listo, el pedido ${p.id} de ${p.clienteNombre} quedó listo.` }, `¿Marco el pedido ${p.id} de ${p.clienteNombre} como listo?`, false);
+    }
+    case "entregado": {
+      const o = objetivo(); if ("error" in o) return aqui(o.error);
+      const { p } = o;
+      if (!["listo", "en_camino", "llegando"].includes(p.estado)) return noPuede(p, "marcarlo entregado");
+      return decidir(p, { tipo: "estado", pedidoId: p.id, estado: "entregado", hecho: `Hecho, el pedido ${p.id} de ${p.clienteNombre} quedó entregado.` }, `¿Marco el pedido ${p.id} de ${p.clienteNombre} como entregado?`, true);
+    }
+    case "cancelar": {
+      const o = objetivo(); if ("error" in o) return aqui(o.error);
+      const { p } = o;
+      if (FINALES.includes(p.estado)) return noPuede(p, "cancelarlo");
+      return decidir(p, { tipo: "estado", pedidoId: p.id, estado: "cancelado", hecho: `Cancelado el pedido ${p.id} de ${p.clienteNombre}.` }, `¿Cancelo el pedido ${p.id} de ${p.clienteNombre}?`, true);
+    }
+    case "asignar": {
+      const o = objetivo(); if ("error" in o) return aqui(o.error);
+      const { p } = o;
+      if (p.tipoEntrega === "pickup") return { respuesta: `El pedido ${p.id} lo recogen en el negocio: no lleva repartidor.`, enfocadoId: p.id };
+      if (p.estado !== "listo") return noPuede(p, "mandarlo con un repartidor");
+      if (!cmd.repartidor) return { respuesta: `¿Con cuál repartidor mando el pedido ${p.id}? Di por ejemplo: mándalo con Juan.`, enfocadoId: p.id };
+      const buscado = normalizar(cmd.repartidor);
+      const hallados = (ctx.repartidores ?? []).filter((r) => normalizar(r.nombre).includes(buscado));
+      if (hallados.length === 0) return { respuesta: `No encuentro un repartidor que se llame ${cmd.repartidor}.`, enfocadoId: p.id };
+      if (hallados.length > 1) return { respuesta: `Hay ${hallados.length} repartidores con ese nombre: ${hallados.map((r) => r.nombre).join(", ")}. Dime el nombre completo.`, enfocadoId: p.id };
+      const r = hallados[0];
+      return decidir(p, { tipo: "asignar", pedidoId: p.id, deliveryId: r.id, hecho: `Hecho, el pedido ${p.id} salió con ${r.nombre}.` }, `¿Mando el pedido ${p.id} de ${p.clienteNombre} con ${r.nombre}? Se le avisa al repartidor y al cliente.`, true);
+    }
+    case "pago": return aqui("Los pagos con comprobante hay que revisarlos en pantalla, con los ojos. Por voz no los confirmo.");
+    default: return aqui("No te entendí. Di «ayuda» para ver lo que puedo hacer.");
   }
 }

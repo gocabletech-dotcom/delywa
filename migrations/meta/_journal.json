@@ -309,6 +309,13 @@
       "when": 1798141159584,
       "tag": "0043_voz_activa",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "6",
+      "when": 1798144548097,
+      "tag": "0044_voz_confirmar",
+      "breakpoints": true
     }
   ]
 }

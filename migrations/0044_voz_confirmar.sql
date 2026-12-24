@@ -1,0 +1,1 @@
+ALTER TABLE `colmados` ADD `voz_confirmar` text DEFAULT 'importante' NOT NULL;

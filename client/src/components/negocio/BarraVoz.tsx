@@ -1,27 +1,46 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Mic, MicOff, Square, Volume2, X } from "lucide-react";
-import { ejecutar, interpretar, SUGERENCIAS, type PedidoVoz } from "@shared/voz";
+import { ejecutar, interpretar, SUGERENCIAS, type AccionVoz, type NivelConfirmacion, type PedidoVoz, type Repartidor } from "@shared/voz";
 import { useVoz, leerVelocidad, guardarVelocidad } from "@/hooks/use-voz";
 
-// Delywa por voz · Fase 1: lee y navega los pedidos activos. Los botones de siempre no cambian.
+// Delywa por voz: lee, navega y (con confirmación) actúa sobre los pedidos activos. Los botones de siempre no cambian.
+// Una orden que cambia algo pasa por las mismas rutas del servidor que los botones; aquí solo se decide cuándo preguntar «sí o no».
+const ESPERA_SI_MS = 25_000;
 
 const ETIQUETA: Record<string, string> = { reposo: "Toca y habla", escuchando: "Te escucho…", pensando: "Pensando…", hablando: "Hablando…" };
 
-export function BarraVoz({ colmadoId, pedidos, moneda, enfocadoId, onEnfocar }: {
+export function BarraVoz({ colmadoId, pedidos, moneda, enfocadoId, onEnfocar, repartidores = [], confirmar = "importante", onAccion }: {
   colmadoId: number | undefined; pedidos: PedidoVoz[]; moneda: string; enfocadoId: number | null; onEnfocar: (id: number | null) => void;
+  repartidores?: Repartidor[]; confirmar?: NivelConfirmacion;
+  /** Hace la acción con las mismas rutas de los botones. Devuelve si salió bien y, si no, por qué. */
+  onAccion?: (a: AccionVoz) => Promise<{ ok: boolean; mensaje?: string }>;
 }) {
   const [abierta, setAbierta] = useState(false);
   const [respuesta, setRespuesta] = useState("");
   const [velocidad, setVelocidad] = useState(() => leerVelocidad());
   const ultima = useRef("");
-  const estadoActual = useRef({ pedidos, enfocadoId, moneda });
-  estadoActual.current = { pedidos, enfocadoId, moneda };
+  const pendiente = useRef<{ accion: AccionVoz; hasta: number } | null>(null);
+  const estadoActual = useRef({ pedidos, enfocadoId, moneda, repartidores, confirmar });
+  estadoActual.current = { pedidos, enfocadoId, moneda, repartidores, confirmar };
 
   const alTexto = (texto: string) => {
-    const { pedidos: ps, enfocadoId: foco, moneda: m } = estadoActual.current;
-    const r = ejecutar(interpretar(texto), { pedidos: ps, enfocadoId: foco, ultima: ultima.current, moneda: m });
+    const { pedidos: ps, enfocadoId: foco, moneda: m, repartidores: reps, confirmar: nivel } = estadoActual.current;
+    const vigente = pendiente.current && pendiente.current.hasta > Date.now() ? pendiente.current.accion : null;
+    const r = ejecutar(interpretar(texto), { pedidos: ps, enfocadoId: foco, ultima: ultima.current, moneda: m, pendiente: vigente, repartidores: reps, confirmar: nivel });
+    // Cualquier cosa distinta de «sí» borra la pregunta que estaba esperando; solo una pregunta nueva la reemplaza.
+    pendiente.current = r.pedir ? { accion: r.pedir, hasta: Date.now() + ESPERA_SI_MS } : null;
     onEnfocar(r.enfocadoId);
     if (r.callar) { voz.callar(); voz.setEstado("reposo"); return; }
+    if (r.correr) {
+      const accion = r.correr;
+      if (!onAccion) { setRespuesta("Esta pantalla no puede hacer eso por voz."); voz.hablar("Esta pantalla no puede hacer eso por voz."); return; }
+      setRespuesta("Haciéndolo…"); voz.setEstado("pensando");
+      onAccion(accion).then((res) => {
+        const dicho = res.ok ? `${accion.hecho}${res.mensaje ? ` ${res.mensaje}` : ""}` : `No se pudo. ${res.mensaje || "Intenta con los botones."}`;
+        setRespuesta(dicho); ultima.current = dicho; voz.hablar(dicho);
+      }).catch(() => { const e = "No se pudo. Intenta con los botones."; setRespuesta(e); voz.hablar(e); });
+      return;
+    }
     setRespuesta(r.respuesta);
     if (!/^No te entendí|^Todavía no he dicho/.test(r.respuesta) && r.respuesta !== ultima.current) ultima.current = r.respuesta;
     voz.hablar(r.respuesta);
