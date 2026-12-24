@@ -106,6 +106,7 @@ const DOCUMENTOS: Documento[] = [
         "No vendemos datos personales ni los usamos para publicidad de terceros.",
       ] },
       { titulo: "4. Inteligencia artificial", parrafos: [
+        "Si el negocio activa el micrófono del panel de pedidos, solo se escucha mientras toca el botón. Según el dispositivo, el audio lo pasa a texto el servicio de voz del navegador (Google en Chrome y Android) o la inteligencia artificial de Cloudflare (iPhone y iPad). Delywa no guarda ese audio.",
         "El chat de la página lo atiende un asistente automático por pasos que no usa inteligencia artificial. Solo cuando no entiende un mensaje, ese mensaje se envía a la inteligencia artificial de Cloudflare (Workers AI); las notas de voz también se pasan a texto con Workers AI. En WhatsApp, los mensajes pueden enviarse a OpenAI si la plataforma lo tiene activado. Enviamos solo lo necesario para responder.",
       ] },
             { titulo: "5. Cookies y almacenamiento local", parrafos: [

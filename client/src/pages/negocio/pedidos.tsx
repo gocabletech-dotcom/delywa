@@ -54,6 +54,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
+import { BarraVoz } from "@/components/negocio/BarraVoz";
 import NegocioLayout from "@/components/negocio/NegocioLayout";
 import { buildMapUrl } from "@/lib/mapUtils";
 
@@ -420,6 +421,7 @@ export default function PedidosPage() {
     tituloCompartirPedido: string | null;
     descripcionCompartirPedido: string | null;
     simboloMoneda?: string;
+    vozActiva?: boolean;
   }>({
     queryKey: ["colmado", colmadoId],
     queryFn: async () => {
@@ -767,6 +769,12 @@ export default function PedidosPage() {
     ? pedidosActivos.filter((p: any) => filtroEstado === "todos" || p.estado === filtroEstado)
     : pedidosHistorial.filter((p: any) => filtroEstado === "todos" || p.estado === filtroEstado);
 
+  // Delywa por voz: el pedido del que se está hablando se resalta y la pantalla baja hasta él.
+  const [focoVozId, setFocoVozId] = useState<number | null>(null);
+  useEffect(() => { if (focoVozId !== null) document.getElementById(`pedido-${focoVozId}`)?.scrollIntoView({ behavior: "smooth", block: "center" }); }, [focoVozId]);
+  const pedidosParaVoz = pedidosActivos
+    .filter((p: any) => !["entregado", "cancelado", "fusionado", "rechazado"].includes(p.estado))
+    .slice().sort((a: any, b: any) => new Date(a.fechaCreacion).getTime() - new Date(b.fechaCreacion).getTime());
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [pedidoParaConfirmar, setPedidoParaConfirmar] = useState<any>(null);
   const [totalConfirmado, setTotalConfirmado] = useState("");
@@ -1116,7 +1124,7 @@ export default function PedidosPage() {
   };
 
   const tarjetaPedido = (pedido: PedidoNegocio) => (
-                <div key={pedido.id} className="flex flex-col gap-2.5 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm" data-testid={`pedido-card-${pedido.id}`}>
+                <div key={pedido.id} id={`pedido-${pedido.id}`} className={`flex flex-col gap-2.5 rounded-2xl border bg-white p-3.5 shadow-sm ${focoVozId === pedido.id ? "border-emerald-500 ring-2 ring-emerald-400" : "border-slate-200"}`} data-testid={`pedido-card-${pedido.id}`}>
                   {/* ── Encabezado: número, cliente y total ── */}
                   <div className="flex items-start justify-between gap-2 min-w-0">
                     <button type="button" className="min-w-0 text-left" onClick={() => { setPedidoVerDetalle(pedido); setVerDetalleOpen(true); }}>
@@ -3080,6 +3088,9 @@ export default function PedidosPage() {
           )}
         </DialogContent>
       </Dialog>
+      {colmadoData && colmadoData.vozActiva !== false && (
+        <BarraVoz colmadoId={colmadoId} pedidos={pedidosParaVoz} moneda={moneda} enfocadoId={focoVozId} onEnfocar={setFocoVozId} />
+      )}
     </NegocioLayout>
   );
 }

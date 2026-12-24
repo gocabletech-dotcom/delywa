@@ -225,6 +225,7 @@ negocioRoutes.patch("/api/colmados/:id", requireAuth, async (c) => {
     updateData.diasServicio = body.diasServicio;
   }
   // ITBIS y propina en los pedidos (los puede cambiar el dueño o la plataforma).
+  if (body.vozActiva !== undefined) updateData.vozActiva = body.vozActiva === true;
   if (body.cobrarImpuestos !== undefined) updateData.cobrarImpuestos = body.cobrarImpuestos === true;
   if (body.itbisModo !== undefined) {
     if (!(MODOS_ITBIS as readonly string[]).includes(String(body.itbisModo))) return c.json({ error: "Tasa de ITBIS no válida (general, reducida o exento)" }, 400);

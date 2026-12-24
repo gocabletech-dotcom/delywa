@@ -101,6 +101,7 @@ type Colmado = {
   tipoNegocio: string;
   impuesto: string | null;
   cobrarImpuestos?: boolean;
+  vozActiva?: boolean;
   itbisModo?: string;
   propinaModo?: string;
   logo: string | null;
@@ -172,6 +173,7 @@ export default function SettingsPage() {
     pedidoMinimo: "0",
     impuesto: "0",
     cobrarImpuestos: false,
+    vozActiva: true,
     itbisModo: "general",
     propinaModo: "segun_tipo",
     logo: "",
@@ -350,6 +352,7 @@ export default function SettingsPage() {
         pedidoMinimo: colmado.pedidoMinimo || "0",
         impuesto: colmado.impuesto || "0",
         cobrarImpuestos: !!colmado.cobrarImpuestos,
+        vozActiva: colmado.vozActiva !== false,
         itbisModo: colmado.itbisModo || "general",
         propinaModo: colmado.propinaModo || "segun_tipo",
         logo: colmado.logo || "",
@@ -841,6 +844,21 @@ export default function SettingsPage() {
                       Solo el administrador puede cambiar el tipo de negocio
                     </p>
                   </div>
+                </div>
+                <div className="rounded-lg border p-4 space-y-2" data-testid="bloque-voz">
+                  <label className="flex items-start gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      className="mt-1 h-4 w-4"
+                      checked={formData.vozActiva !== false}
+                      onChange={(e) => setFormData((prev) => ({ ...prev, vozActiva: e.target.checked }))}
+                      data-testid="check-voz-activa"
+                    />
+                    <span className="text-sm">
+                      <b>Manejar los pedidos por voz.</b> Muestra un micrófono en Pedidos para que Delywa te lea los pedidos y te conteste hablando. Solo escucha cuando tocas el micrófono.
+                    </span>
+                  </label>
+                  <p className="text-xs text-slate-500">Para entender lo que dices, tu navegador puede enviar el audio al servicio de voz de Google o Apple. En iPhone y iPad se usa la inteligencia artificial de Cloudflare. Delywa no guarda el audio.</p>
                 </div>
                 <div className="rounded-lg border p-4 space-y-3" data-testid="bloque-impuestos-pedidos">
                   <label className="flex items-start gap-2 cursor-pointer">

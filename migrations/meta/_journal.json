@@ -302,6 +302,13 @@
       "when": 1797467775172,
       "tag": "0042_estado_envio",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "6",
+      "when": 1798141159584,
+      "tag": "0043_voz_activa",
+      "breakpoints": true
     }
   ]
 }

@@ -272,6 +272,8 @@ export const colmados = sqliteTable("colmados", {
   cortesiaDesde: integer("cortesia_desde", { mode: "timestamp_ms" }),
   /** Fecha para volver a mirar si sigue en Cortesía. Es un aviso: no la quita ni la vence. */
   cortesiaRevision: integer("cortesia_revision", { mode: "timestamp_ms" }),
+  /** Micrófono para manejar los pedidos hablando. El audio solo se escucha cuando el colmadero toca el micrófono. */
+  vozActiva: integer("voz_activa", { mode: "boolean" }).notNull().default(true),
   /** ITBIS y propina en los pedidos: apagado por defecto. Las tasas salen de Plataforma → Impuestos. */
   cobrarImpuestos: integer("cobrar_impuestos", { mode: "boolean" }).notNull().default(false),
   /** Qué tasa de ITBIS usa este negocio: general | reducida | exento. */

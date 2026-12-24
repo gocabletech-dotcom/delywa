@@ -1,4 +1,5 @@
 import { buzonRoutes } from "./routes/buzon";
+import { vozRoutes } from "./routes/voz";
 import { limpiarPapelera, recibirCorreo } from "./lib/buzon";
 import { Hono } from "hono";
 import { erroresWebRoutes } from "./routes/errores-web";
@@ -119,6 +120,7 @@ app.route("/", saludRoutes);
 app.route("/", puestaEnMarchaRoutes);
 app.route("/", fiscalRoutes);
 app.route("/", buzonRoutes);
+app.route("/", vozRoutes);
 app.route("/", mostradorRoutes);
 app.route("/", fiadoRoutes);
 app.route("/", pushRoutes);
