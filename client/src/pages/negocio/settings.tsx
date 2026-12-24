@@ -103,6 +103,7 @@ type Colmado = {
   cobrarImpuestos?: boolean;
   vozActiva?: boolean;
   vozConfirmar?: string;
+  vozLeerNuevos?: boolean;
   itbisModo?: string;
   propinaModo?: string;
   logo: string | null;
@@ -176,6 +177,7 @@ export default function SettingsPage() {
     cobrarImpuestos: false,
     vozActiva: true,
     vozConfirmar: "importante",
+    vozLeerNuevos: false,
     itbisModo: "general",
     propinaModo: "segun_tipo",
     logo: "",
@@ -356,6 +358,7 @@ export default function SettingsPage() {
         cobrarImpuestos: !!colmado.cobrarImpuestos,
         vozActiva: colmado.vozActiva !== false,
         vozConfirmar: colmado.vozConfirmar === "todo" ? "todo" : "importante",
+        vozLeerNuevos: !!colmado.vozLeerNuevos,
         itbisModo: colmado.itbisModo || "general",
         propinaModo: colmado.propinaModo || "segun_tipo",
         logo: colmado.logo || "",
@@ -863,6 +866,16 @@ export default function SettingsPage() {
                   </label>
                   {formData.vozActiva !== false && (
                     <div className="space-y-1 pl-6">
+                      <label className="flex items-start gap-2 cursor-pointer pb-2">
+                        <input
+                          type="checkbox"
+                          className="mt-1 h-4 w-4"
+                          checked={!!formData.vozLeerNuevos}
+                          onChange={(e) => setFormData((prev) => ({ ...prev, vozLeerNuevos: e.target.checked }))}
+                          data-testid="check-voz-leer-nuevos"
+                        />
+                        <span className="text-sm"><b>Leer en voz alta cada pedido nuevo</b> mientras Pedidos esté abierto. Suena en el altavoz del equipo; viene apagado. El navegador solo deja hablar después de tocar el micrófono una vez al abrir el turno.</span>
+                      </label>
                       <label htmlFor="voz-confirmar" className="text-sm font-medium">¿Cuándo te pregunta «sí o no» antes de hacer algo?</label>
                       <select
                         id="voz-confirmar"

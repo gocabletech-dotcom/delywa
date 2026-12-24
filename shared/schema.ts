@@ -276,6 +276,8 @@ export const colmados = sqliteTable("colmados", {
   vozActiva: integer("voz_activa", { mode: "boolean" }).notNull().default(true),
   /** Cuándo la voz pregunta «sí o no» antes de actuar: importante (dinero, cancelar, entregar, repartidor) o todo. */
   vozConfirmar: text("voz_confirmar").notNull().default("importante"),
+  /** Lee en voz alta cada pedido nuevo mientras la pantalla de Pedidos está abierta. Apagado por defecto. */
+  vozLeerNuevos: integer("voz_leer_nuevos", { mode: "boolean" }).notNull().default(false),
   /** ITBIS y propina en los pedidos: apagado por defecto. Las tasas salen de Plataforma → Impuestos. */
   cobrarImpuestos: integer("cobrar_impuestos", { mode: "boolean" }).notNull().default(false),
   /** Qué tasa de ITBIS usa este negocio: general | reducida | exento. */

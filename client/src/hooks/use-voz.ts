@@ -36,15 +36,15 @@ export function useVoz({ colmadoId, onTexto }: { colmadoId: number | undefined; 
 
   const callar = useCallback(() => { try { window.speechSynthesis?.cancel(); } catch { /* nada */ } setEstado((e) => (e === "hablando" ? "reposo" : e)); }, []);
 
-  const hablar = useCallback((texto: string) => {
-    if (!texto || !puedeHablar()) { setEstado("reposo"); return; }
+  const hablar = useCallback((texto: string, alTerminar?: () => void) => {
+    if (!texto || !puedeHablar()) { setEstado("reposo"); alTerminar?.(); return; }
     try {
       window.speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(texto);
       const v = elegirVoz();
       if (v) { u.voice = v; u.lang = v.lang; } else u.lang = "es-DO";
       u.rate = leerVelocidad();
-      u.onend = () => setEstado("reposo");
+      u.onend = () => { setEstado("reposo"); alTerminar?.(); };
       u.onerror = () => setEstado("reposo");
       setEstado("hablando");
       window.speechSynthesis.speak(u);
@@ -69,7 +69,9 @@ export function useVoz({ colmadoId, onTexto }: { colmadoId: number | undefined; 
     } catch { setError("No hay conexión. Usa los botones."); setEstado("reposo"); }
   }, [colmadoId]);
 
-  const empezar = useCallback(async () => {
+  /** silencioso: escucha sin gesto previo (manos libres); si no oye nada, calla en vez de mostrar un error. */
+  const empezar = useCallback(async (opciones?: { silencioso?: boolean }) => {
+    const silencioso = !!opciones?.silencioso;
     setError(""); setSubtitulo("");
     callar();
     const SR = esApple() ? null : reconocimientoDelNavegador();
@@ -85,6 +87,7 @@ export function useVoz({ colmadoId, onTexto }: { colmadoId: number | undefined; 
         };
         rec.onerror = (e: any) => {
           const m: Record<string, string> = { "not-allowed": "Permite el micrófono en el navegador para hablar.", "service-not-allowed": "Permite el micrófono en el navegador para hablar.", "no-speech": "No te escuché. Toca el micrófono y habla.", "audio-capture": "No encuentro el micrófono.", network: "Sin conexión para entender la voz." };
+          if (silencioso && e.error === "no-speech") return;
           setError(m[e.error] ?? "No pude escuchar. Intenta otra vez.");
         };
         rec.onend = () => { recRef.current = null; if (final.trim()) { setEstado("pensando"); alTexto.current(final.trim()); } else setEstado("reposo"); };
@@ -94,6 +97,7 @@ export function useVoz({ colmadoId, onTexto }: { colmadoId: number | undefined; 
         return;
       } catch { recRef.current = null; /* sigue con la grabadora */ }
     }
+    if (silencioso) { setEstado("reposo"); return; } // sin gesto, la grabadora del servidor no puede abrir el micrófono
     if (!puedeGrabar() || !colmadoId) { setError("Este navegador no puede usar el micrófono. Usa los botones."); setEstado("reposo"); return; }
     try {
       const flujo = await navigator.mediaDevices.getUserMedia({ audio: true });

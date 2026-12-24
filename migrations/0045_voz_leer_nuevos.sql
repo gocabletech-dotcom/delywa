@@ -1,0 +1,1 @@
+ALTER TABLE `colmados` ADD `voz_leer_nuevos` integer DEFAULT false NOT NULL;

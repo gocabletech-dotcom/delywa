@@ -128,4 +128,73 @@ describe("Barra de voz", () => {
     hablar("sí");
     await waitFor(() => expect(screen.getByTestId("respuesta-voz").textContent).toBe("No se pudo. Este pedido ya fue confirmado"));
   });
+
+});
+
+describe("Manos libres y pedidos nuevos", () => {
+  const nuevo: PedidoVoz = { id: 12, clienteNombre: "Rosa", productos: JSON.stringify([{ nombre: "pan", cantidad: 3 }]), total: "0", totalConfirmado: null, tipoEntrega: "delivery", estado: "pendiente_confirmacion" };
+  const montar = (extra: object = {}) => {
+    const r = render(<BarraVoz colmadoId={1} pedidos={pedidos} moneda="RD$" enfocadoId={null} onEnfocar={vi.fn()} leerNuevos {...extra} />);
+    const con = (lista: PedidoVoz[]) => r.rerender(<BarraVoz colmadoId={1} pedidos={lista} moneda="RD$" enfocadoId={null} onEnfocar={vi.fn()} leerNuevos {...extra} />);
+    return { con };
+  };
+  const tocarYSoltar = () => { fireEvent.click(screen.getByTestId("btn-microfono")); act(() => { reconocedor.onend(); }); };
+
+  it("lee un pedido nuevo en voz alta, pero no los que ya estaban al abrir", async () => {
+    const { con } = montar();
+    tocarYSoltar();
+    expect(dicho).toEqual([]);
+    con([...pedidos, nuevo]);
+    await waitFor(() => expect(dicho.length).toBe(1));
+    expect(dicho[0]).toBe("Pedido nuevo, número 12, de Rosa. Es delivery. tres pan. ¿En cuánto lo acepto? Di: acéptalo en, y el total.");
+  });
+
+  it("no habla si el negocio no activó la lectura, ni antes de que alguien toque el micrófono", async () => {
+    const apagado = montar({ leerNuevos: false });
+    tocarYSoltar();
+    apagado.con([...pedidos, nuevo]);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(dicho).toEqual([]);
+    cleanup();
+    const sinToque = montar();
+    sinToque.con([...pedidos, nuevo]);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(dicho).toEqual([]);
+  });
+
+  it("no anuncia nada hasta que los pedidos llegaron del servidor", async () => {
+    const r = render(<BarraVoz colmadoId={1} pedidos={[]} moneda="RD$" enfocadoId={null} onEnfocar={vi.fn()} leerNuevos cargado={false} />);
+    fireEvent.click(screen.getByTestId("btn-microfono")); act(() => { reconocedor.onend(); });
+    r.rerender(<BarraVoz colmadoId={1} pedidos={pedidos} moneda="RD$" enfocadoId={null} onEnfocar={vi.fn()} leerNuevos cargado />);
+    await new Promise((x) => setTimeout(x, 30));
+    expect(dicho).toEqual([]);
+  });
+
+  it("abre la pantalla grande, muestra el pedido del que se habla y se sale con el botón", async () => {
+    ver();
+    fireEvent.click(screen.getByTestId("btn-microfono"));
+    fireEvent.click(screen.getByTestId("btn-manos-libres"));
+    expect(screen.getByTestId("pantalla-manos-libres")).toBeTruthy();
+    expect(screen.getByTestId("manos-libres-contador").textContent).toContain("2 pedidos activos");
+    expect(dicho[0]).toBe("Modo manos libres. Tienes 2 pedidos activos.");
+    fireEvent.click(screen.getByTestId("btn-salir-manos-libres"));
+    expect(screen.queryByTestId("pantalla-manos-libres")).toBeNull();
+  });
+
+  it("en manos libres muestra el pedido en grande y abre el micrófono solo después de una pregunta", async () => {
+    const pedirPantalla = vi.fn();
+    Object.defineProperty(navigator, "wakeLock", { configurable: true, value: { request: async () => { pedirPantalla(); return { release: () => {} }; } } });
+    render(<BarraVoz colmadoId={1} pedidos={pedidos} moneda="RD$" enfocadoId={10} onEnfocar={vi.fn()} onAccion={async () => ({ ok: true })} />);
+    fireEvent.click(screen.getByTestId("btn-microfono"));
+    fireEvent.click(screen.getByTestId("btn-manos-libres"));
+    await waitFor(() => expect(pedirPantalla).toHaveBeenCalled());
+    expect(screen.getByTestId("manos-libres-pedido").textContent).toContain("#10 · Ana");
+    expect(screen.getByTestId("manos-libres-pedido").textContent).toContain("2 pollo");
+    const antes = reconocedor;
+    fireEvent.click(screen.getByTestId("btn-microfono-grande"));
+    act(() => { reconocedor.onresult({ resultIndex: 0, results: [Object.assign([{ transcript: "acéptalo en 450" }], { isFinal: true })] }); });
+    act(() => { reconocedor.onend(); });
+    await waitFor(() => expect(screen.getByTestId("manos-libres-respuesta").textContent).toContain("¿Confirmo el pedido 10"));
+    await waitFor(() => expect(reconocedor).not.toBe(antes)); // se abrió otro reconocimiento para oír el «sí»
+  });
 });

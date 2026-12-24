@@ -149,6 +149,20 @@ export function pedidoHablado(p: PedidoVoz, moneda = "RD$"): string {
   ].join(" ");
 }
 
+/** Una línea por producto, para mostrar en grande: «2 pollo». */
+export function productosLista(productos: string): string[] {
+  try {
+    const l = JSON.parse(productos);
+    if (!Array.isArray(l)) return [String(productos)];
+    return l.map((x) => { const n = String(x?.nombre ?? "").trim(); const c = Number(x?.cantidad); return n ? (Number.isFinite(c) && c > 0 ? `${c} ${n}` : n) : ""; }).filter(Boolean);
+  } catch { return productos ? [String(productos)] : []; }
+}
+
+/** Lo que se dice cuando entra un pedido nuevo (lectura automática). */
+export function pedidoNuevoHablado(p: PedidoVoz): string {
+  return `Pedido nuevo, número ${p.id}, de ${p.clienteNombre}. ${p.tipoEntrega === "pickup" ? "Lo recogen en el negocio." : "Es delivery."} ${productosHablados(p.productos)}. ¿En cuánto lo acepto? Di: acéptalo en, y el total.`;
+}
+
 // ---------- Ejecutar el comando sobre la lista de pedidos ----------
 
 /** Lo que el panel debe hacer. Nunca se arma con texto libre de la IA: sale solo de las órdenes de arriba. */

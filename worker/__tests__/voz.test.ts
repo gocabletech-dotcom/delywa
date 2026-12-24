@@ -4,7 +4,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { colmados, planes } from "@shared/schema";
-import { AYUDA, dineroHablado, ejecutar, type ContextoVoz, interpretar, numeroDePalabras, pedidoHablado, productosHablados, type PedidoVoz } from "@shared/voz";
+import { AYUDA, dineroHablado, ejecutar, pedidoNuevoHablado, productosLista, type ContextoVoz, interpretar, numeroDePalabras, pedidoHablado, productosHablados, type PedidoVoz } from "@shared/voz";
 import { createTestApp } from "./helpers";
 import { createUser } from "../storage/users";
 import { workersAI } from "../bot/ia";
@@ -98,6 +98,12 @@ describe("hablar y navegar los pedidos", () => {
     expect(ejecutar({ intencion: "ayuda" }, base).respuesta).toBe(AYUDA);
     expect(ejecutar({ intencion: "callar" }, base).callar).toBe(true);
     expect(ejecutar({ intencion: "desconocido" }, base).respuesta).toContain("No te entendí");
+  });
+  it("anuncia un pedido nuevo y lista sus productos", () => {
+    expect(pedidoNuevoHablado(p(30, "Rosa", { estado: "pendiente_confirmacion", tipoEntrega: "pickup" }))).toBe("Pedido nuevo, número 30, de Rosa. Lo recogen en el negocio. dos pollo, un arroz y tres Presidente. ¿En cuánto lo acepto? Di: acéptalo en, y el total.");
+    expect(productosLista(p(1, "A").productos)).toEqual(["2 pollo", "1 arroz", "3 Presidente"]);
+    expect(productosLista("texto suelto")).toEqual(["texto suelto"]);
+    expect(productosLista("")).toEqual([]);
   });
   it("Fase 1 no cambia nada: «sí» sin nada pendiente no hace nada", () => {
     expect(ejecutar({ intencion: "si" }, base).respuesta).toBe("No tengo nada pendiente que confirmar.");
@@ -239,6 +245,8 @@ describe("transcribir la voz en el servidor", () => {
     expect((await dueno.request("POST", `/api/colmados/${colmado.id}/voz/transcribir`, { audioData: audio })).status).toBe(409);
     expect((await dueno.request("GET", `/api/colmados/${colmado.id}`)).json.vozActiva).toBe(false);
     await dueno.request("PATCH", `/api/colmados/${colmado.id}`, { vozActiva: true });
+    expect((await dueno.request("PATCH", `/api/colmados/${colmado.id}`, { vozLeerNuevos: true })).status).toBe(200);
+    expect((await dueno.request("GET", `/api/colmados/${colmado.id}`)).json.vozLeerNuevos).toBe(true);
     expect((await dueno.request("PATCH", `/api/colmados/${colmado.id}`, { vozConfirmar: "mucho" })).status).toBe(400);
     expect((await dueno.request("PATCH", `/api/colmados/${colmado.id}`, { vozConfirmar: "todo" })).status).toBe(200);
     expect((await dueno.request("GET", `/api/colmados/${colmado.id}`)).json.vozConfirmar).toBe("todo");

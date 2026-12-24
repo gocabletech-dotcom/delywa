@@ -226,6 +226,7 @@ negocioRoutes.patch("/api/colmados/:id", requireAuth, async (c) => {
   }
   // ITBIS y propina en los pedidos (los puede cambiar el dueño o la plataforma).
   if (body.vozActiva !== undefined) updateData.vozActiva = body.vozActiva === true;
+  if (body.vozLeerNuevos !== undefined) updateData.vozLeerNuevos = body.vozLeerNuevos === true;
   if (body.vozConfirmar !== undefined) {
     if (!["importante", "todo"].includes(body.vozConfirmar)) return c.json({ error: "Nivel de confirmación de voz no válido" }, 400);
     updateData.vozConfirmar = body.vozConfirmar;

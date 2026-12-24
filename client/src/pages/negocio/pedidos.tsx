@@ -424,6 +424,7 @@ export default function PedidosPage() {
     simboloMoneda?: string;
     vozActiva?: boolean;
     vozConfirmar?: string;
+    vozLeerNuevos?: boolean;
   }>({
     queryKey: ["colmado", colmadoId],
     queryFn: async () => {
@@ -3109,7 +3110,7 @@ export default function PedidosPage() {
         </DialogContent>
       </Dialog>
       {colmadoData && colmadoData.vozActiva !== false && (
-        <BarraVoz colmadoId={colmadoId} pedidos={pedidosParaVoz} moneda={moneda} enfocadoId={focoVozId} onEnfocar={setFocoVozId} repartidores={repartidoresVoz} confirmar={colmadoData.vozConfirmar === "todo" ? "todo" : "importante"} onAccion={hacerPorVoz} />
+        <BarraVoz colmadoId={colmadoId} pedidos={pedidosParaVoz} moneda={moneda} enfocadoId={focoVozId} onEnfocar={setFocoVozId} repartidores={repartidoresVoz} confirmar={colmadoData.vozConfirmar === "todo" ? "todo" : "importante"} onAccion={hacerPorVoz} leerNuevos={colmadoData.vozLeerNuevos === true} cargado={pedidos !== undefined} />
       )}
     </NegocioLayout>
   );
