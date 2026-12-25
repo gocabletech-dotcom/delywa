@@ -4,7 +4,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { colmados, planes } from "@shared/schema";
-import { AYUDA, dineroHablado, ejecutar, pedidoNuevoHablado, productosLista, type ContextoVoz, interpretar, numeroDePalabras, pedidoHablado, productosHablados, type PedidoVoz } from "@shared/voz";
+import { AYUDA, buscarProducto, datosNecesarios, parsearItems, dineroHablado, ejecutar, pedidoNuevoHablado, productosLista, type ContextoVoz, interpretar, numeroDePalabras, pedidoHablado, productosHablados, type PedidoVoz } from "@shared/voz";
 import { createTestApp } from "./helpers";
 import { createUser } from "../storage/users";
 import { workersAI } from "../bot/ia";
@@ -203,6 +203,102 @@ describe("ejecutar órdenes: confirmar, no adivinar y no pasarse", () => {
   it("«sí» vencido o sin pregunta no hace nada; el pago no se confirma por voz", () => {
     expect(ejecutar({ intencion: "si" }, ctx()).correr).toBeUndefined();
     expect(ejecutar({ intencion: "pago" }, ctx()).respuesta).toContain("en pantalla");
+  });
+});
+
+describe("mostrador, fiado y consultas por voz", () => {
+  const menu = [
+    { id: 1, nombre: "Arroz", precio: "60", disponible: true, inventario: 20, inventarioMinimo: 5 },
+    { id: 2, nombre: "Presidente grande", precio: "150", disponible: true, inventario: 3, inventarioMinimo: 6 },
+    { id: 3, nombre: "Presidente pequeña", precio: "90", disponible: true, inventario: 10, inventarioMinimo: 2 },
+    { id: 4, nombre: "Pan de agua", precio: "10", disponible: true, inventario: 0, inventarioMinimo: 5 },
+    { id: 5, nombre: "Leche", precio: "70", disponible: false, inventario: null },
+  ];
+  const cuentas = [
+    { id: 1, nombre: "Rosa Martínez", saldo: 1200, limite: 2000 },
+    { id: 2, nombre: "Rosa Peña", saldo: 0, limite: null },
+    { id: 3, nombre: "Pedro Pérez", saldo: 300, limite: null },
+  ];
+  const ctx = (extra: Partial<ContextoVoz> = {}): ContextoVoz => ({ pedidos: [], enfocadoId: null, ultima: "", menu, cuentas, ...extra });
+  const dicho = (frase: string, extra: Partial<ContextoVoz> = {}) => ejecutar(interpretar(frase), ctx(extra));
+
+  it("entiende las consultas del negocio", () => {
+    expect(interpretar("¿Cuánto vendí hoy?").intencion).toBe("ventas_hoy");
+    expect(interpretar("cómo van las ventas").intencion).toBe("ventas_hoy");
+    expect(interpretar("qué se acabó").intencion).toBe("agotados");
+    expect(interpretar("cuánto me deben").intencion).toBe("fiado_total");
+    expect(interpretar("cuánto debe doña Rosa")).toMatchObject({ intencion: "deuda_de", nombre: "rosa" });
+    expect(interpretar("cuántos pedidos hay").intencion).toBe("contar");
+  });
+  it("entiende abonos, fiados y ventas", () => {
+    expect(interpretar("doña Rosa abonó 500")).toMatchObject({ intencion: "abono", monto: 500, nombre: "rosa" });
+    expect(interpretar("Rosa me pagó trescientos")).toMatchObject({ intencion: "abono", monto: 300, nombre: "rosa" });
+    expect(interpretar("fíale 500 a doña Rosa")).toMatchObject({ intencion: "fiar", monto: 500, nombre: "rosa" });
+    expect(interpretar("véndele dos arroz y una Presidente grande")).toMatchObject({ intencion: "vender", metodo: "efectivo", items: [{ cantidad: 2, nombre: "arroz" }, { cantidad: 1, nombre: "presidente grande" }] });
+    expect(interpretar("véndeme 3 pan en tarjeta")).toMatchObject({ intencion: "vender", metodo: "tarjeta" });
+    expect(interpretar("vende dos arroz a Rosa fiado")).toMatchObject({ intencion: "vender", metodo: "fiado", nombre: "rosa" });
+  });
+  it("«y» no parte un nombre de producto", () => {
+    expect(parsearItems("arroz con pollo y habichuelas")).toEqual([{ cantidad: 1, nombre: "arroz con pollo y habichuelas" }]);
+    expect(parsearItems("dos arroz y tres leches")).toEqual([{ cantidad: 2, nombre: "arroz" }, { cantidad: 3, nombre: "leches" }]);
+  });
+  it("sabe qué datos pedir al servidor", () => {
+    expect(datosNecesarios({ intencion: "ventas_hoy" })).toEqual(["ventas"]);
+    expect(datosNecesarios({ intencion: "vender", metodo: "fiado" })).toEqual(["menu", "fiado"]);
+    expect(datosNecesarios({ intencion: "listo" })).toEqual([]);
+  });
+  it("busca el producto sin adivinar entre dos", () => {
+    expect("producto" in buscarProducto("arroces", menu)).toBe(true);
+    expect("ambiguos" in buscarProducto("presidente", menu)).toBe(true);
+    expect("producto" in buscarProducto("presidente grande", menu)).toBe(true);
+    expect("ninguno" in buscarProducto("pizza", menu)).toBe(true);
+  });
+  it("contesta ventas, agotados y fiado", () => {
+    expect(dicho("cuánto vendí hoy", { ventasHoy: { totalVentas: "12500", pedidosEntregados: 18, pedidosCancelados: 1 } }).respuesta).toContain("18 pedidos entregados");
+    expect(dicho("cuánto vendí hoy", { ventasHoy: null }).respuesta).toContain("No pude consultar");
+    const a = dicho("qué se acabó").respuesta;
+    expect(a).toContain("Pan de agua"); expect(a).toContain("Leche"); expect(a).toContain("Presidente grande");
+    expect(dicho("cuánto me deben").respuesta).toContain("Rosa Martínez");
+    expect(dicho("cuánto debe Pedro").respuesta).toContain("Pedro Pérez debe");
+    expect(dicho("cuánto debe Rosa").respuesta).toContain("2 cuentas");
+    expect(dicho("cuánto debe Juan").respuesta).toContain("No encuentro");
+    expect(dicho("cuánto me deben", { cuentas: undefined }).respuesta).toContain("No pude consultar el fiado");
+  });
+  it("un abono y un fiado preguntan antes y respetan los límites", () => {
+    const r = dicho("doña Rosa Martínez abonó 500");
+    expect(r.respuesta).toContain("¿Anoto un abono"); expect(r.correr).toBeUndefined();
+    expect(r.pedir).toMatchObject({ tipo: "abono", cuentaId: 1, monto: 500 });
+    expect(dicho("Pedro abonó 900").respuesta).toContain("más de lo que debe");
+    expect(dicho("Rosa Peña abonó 100").respuesta).toContain("no debe nada");
+    expect(dicho("Rosa abonó 100").respuesta).toContain("2 cuentas");
+    expect(dicho("fíale 900 a Rosa Martínez").respuesta).toContain("No se le puede fiar tanto");
+    expect(dicho("fíale 300 a Rosa Martínez").pedir).toMatchObject({ tipo: "cargo", cuentaId: 1, monto: 300 });
+    expect(dicho("fíale 600000 a Pedro").respuesta).toContain("monto");
+    const si = ejecutar(interpretar("sí"), ctx({ pendiente: r.pedir! }));
+    expect(si.correr).toMatchObject({ tipo: "abono", monto: 500 });
+  });
+  it("una venta lee el total, pregunta y no registra nada si algo no cuadra", () => {
+    const r = dicho("véndele dos arroz y una Presidente grande");
+    expect(r.respuesta).toContain("270 pesos"); expect(r.respuesta).toContain("¿Registro la venta?");
+    expect(r.pedir).toMatchObject({ tipo: "venta", metodo: "efectivo", monto: 270, items: [{ menuProductoId: 1, cantidad: 2 }, { menuProductoId: 2, cantidad: 1 }] });
+    expect(r.pedir?.idLocal).toBeTruthy();
+    expect(dicho("véndele cuatro presidente grande").respuesta).toContain("Solo quedan 3");
+    expect(dicho("véndele un pan de agua").respuesta).toContain("agotado");
+    expect(dicho("véndele una leche").respuesta).toContain("agotado");
+    expect(dicho("véndele una pizza").respuesta).toContain("No encuentro");
+    expect(dicho("véndele una presidente").respuesta).toContain("¿Cuál");
+    expect(dicho("véndele dos arroz y una pizza").pedir).toBeUndefined();
+    expect(dicho("véndele dos arroz", { menu: undefined }).respuesta).toContain("No pude leer el menú");
+  });
+  it("vender fiado exige cuenta clara y respeta el límite", () => {
+    expect(dicho("vende dos arroz a Pedro fiado").pedir).toMatchObject({ tipo: "venta", metodo: "fiado", cuentaId: 3 });
+    expect(dicho("vende dos arroz a Rosa fiado").respuesta).toContain("2 cuentas");
+    expect(dicho("vende un arroz fiado").respuesta).toContain("¿A quién");
+    expect(dicho("vende 20 arroz a Rosa Martínez fiado").respuesta).toContain("No se le puede fiar tanto");
+  });
+  it("la misma venta lleva siempre su propio identificador", () => {
+    const a = dicho("véndele un arroz").pedir!, b = dicho("véndele un arroz").pedir!;
+    expect(a.idLocal).not.toBe(b.idLocal);
   });
 });
 

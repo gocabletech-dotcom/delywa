@@ -55,7 +55,7 @@ import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
 import { BarraVoz } from "@/components/negocio/BarraVoz";
-import type { AccionVoz } from "@shared/voz";
+import type { AccionVoz, ContextoVoz } from "@shared/voz";
 import NegocioLayout from "@/components/negocio/NegocioLayout";
 import { buildMapUrl } from "@/lib/mapUtils";
 
@@ -781,6 +781,17 @@ export default function PedidosPage() {
   // Delywa por voz: las órdenes habladas usan las mismas rutas que los botones.
   const hacerPorVoz = async (a: AccionVoz): Promise<{ ok: boolean; mensaje?: string }> => {
     try {
+      if (a.tipo === "venta" || a.tipo === "abono" || a.tipo === "cargo") {
+        const ruta = a.tipo === "venta" ? `/api/colmados/${colmadoId}/mostrador` : `/api/colmados/${colmadoId}/fiado/${a.cuentaId}/${a.tipo}`;
+        const cuerpo = a.tipo === "venta"
+          ? { items: a.items, metodoPago: a.metodo, idLocal: a.idLocal, ...(a.metodo === "fiado" ? { clienteId: a.cuentaId } : {}) }
+          : { monto: a.monto, ...(a.tipo === "abono" ? { metodoPago: "efectivo", nota: "Por voz" } : { nota: "Por voz" }) };
+        const res = await fetch(ruta, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo) });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) return { ok: false, mensaje: data.error || "El servidor no lo aceptó." };
+        queryClient.invalidateQueries({ queryKey: ["pedidos"] });
+        return { ok: true };
+      }
       if (a.tipo === "estado") await updateEstadoMutation.mutateAsync({ id: a.pedidoId, estado: a.estado! });
       else if (a.tipo === "asignar") await asignarDeliveryMutation.mutateAsync({ pedidoId: a.pedidoId, deliveryId: a.deliveryId! });
       else {
@@ -794,6 +805,21 @@ export default function PedidosPage() {
     } catch (e: any) {
       return { ok: false, mensaje: e?.message };
     }
+  };
+  // Datos del negocio para las preguntas por voz: se piden frescos al preguntar, nunca de una copia vieja.
+  const traerDatosVoz = async (necesita: Array<"ventas" | "fiado" | "menu">): Promise<Partial<ContextoVoz>> => {
+    const pedir = async (ruta: string) => { try { const r = await fetch(ruta); return r.ok ? await r.json() : null; } catch { return null; } };
+    const out: Partial<ContextoVoz> = {};
+    const [ventas, fiado, menu] = await Promise.all([
+      necesita.includes("ventas") ? pedir(`/api/colmados/${colmadoId}/ventas/hoy`) : null,
+      necesita.includes("fiado") ? pedir(`/api/colmados/${colmadoId}/fiado`) : null,
+      necesita.includes("menu") ? pedir(`/api/colmados/${colmadoId}/menu`) : null,
+    ]);
+    if (necesita.includes("ventas")) out.ventasHoy = ventas;
+    if (fiado && Array.isArray(fiado.cuentas)) out.cuentas = fiado.cuentas.filter((c: any) => c.activo !== false).map((c: any) => ({ id: c.id, nombre: String(c.nombre), saldo: Number(c.saldo) || 0, limite: c.limite == null ? null : Number(c.limite) }));
+    const productos = Array.isArray(menu) ? menu : Array.isArray(menu?.productos) ? menu.productos : null;
+    if (productos) out.menu = productos.map((m: any) => ({ id: m.id, nombre: String(m.nombre), precio: m.precio, disponible: m.disponible !== false, inventario: m.inventario ?? null, inventarioMinimo: m.inventarioMinimo ?? null }));
+    return out;
   };
   const repartidoresVoz = (Array.isArray(deliveries) ? deliveries : []).filter((d: any) => d.estado !== "inactivo").map((d: any) => ({ id: d.id, nombre: d.nombre }));
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -3110,7 +3136,7 @@ export default function PedidosPage() {
         </DialogContent>
       </Dialog>
       {colmadoData && colmadoData.vozActiva !== false && (
-        <BarraVoz colmadoId={colmadoId} pedidos={pedidosParaVoz} moneda={moneda} enfocadoId={focoVozId} onEnfocar={setFocoVozId} repartidores={repartidoresVoz} confirmar={colmadoData.vozConfirmar === "todo" ? "todo" : "importante"} onAccion={hacerPorVoz} leerNuevos={colmadoData.vozLeerNuevos === true} cargado={pedidos !== undefined} />
+        <BarraVoz colmadoId={colmadoId} pedidos={pedidosParaVoz} moneda={moneda} enfocadoId={focoVozId} onEnfocar={setFocoVozId} repartidores={repartidoresVoz} confirmar={colmadoData.vozConfirmar === "todo" ? "todo" : "importante"} onAccion={hacerPorVoz} traerDatos={traerDatosVoz} leerNuevos={colmadoData.vozLeerNuevos === true} cargado={pedidos !== undefined} />
       )}
     </NegocioLayout>
   );

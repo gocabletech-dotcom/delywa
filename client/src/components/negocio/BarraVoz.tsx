@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Maximize2, Mic, MicOff, Square, Volume2, X } from "lucide-react";
-import { ejecutar, interpretar, pedidoNuevoHablado, SUGERENCIAS, type AccionVoz, type NivelConfirmacion, type PedidoVoz, type Repartidor } from "@shared/voz";
+import { datosNecesarios, ejecutar, interpretar, pedidoNuevoHablado, SUGERENCIAS, type AccionVoz, type ContextoVoz, type NivelConfirmacion, type PedidoVoz, type Repartidor } from "@shared/voz";
 import { useVoz, leerVelocidad, guardarVelocidad } from "@/hooks/use-voz";
 import { PantallaManosLibres } from "./PantallaManosLibres";
 
@@ -10,7 +10,7 @@ const ESPERA_SI_MS = 25_000;
 
 const ETIQUETA: Record<string, string> = { reposo: "Toca y habla", escuchando: "Te escucho…", pensando: "Pensando…", hablando: "Hablando…" };
 
-export function BarraVoz({ colmadoId, pedidos, moneda, enfocadoId, onEnfocar, repartidores = [], confirmar = "importante", onAccion, leerNuevos = false, cargado = true }: {
+export function BarraVoz({ colmadoId, pedidos, moneda, enfocadoId, onEnfocar, repartidores = [], confirmar = "importante", onAccion, leerNuevos = false, cargado = true, traerDatos }: {
   colmadoId: number | undefined; pedidos: PedidoVoz[]; moneda: string; enfocadoId: number | null; onEnfocar: (id: number | null) => void;
   repartidores?: Repartidor[]; confirmar?: NivelConfirmacion;
   /** Lee en voz alta cada pedido nuevo. Solo después de que alguien toque el micrófono (el navegador no deja hablar antes). */
@@ -18,6 +18,8 @@ export function BarraVoz({ colmadoId, pedidos, moneda, enfocadoId, onEnfocar, re
   /** Los pedidos ya llegaron del servidor: los que existen al abrir no se anuncian como nuevos. */
   cargado?: boolean;
   /** Hace la acción con las mismas rutas de los botones. Devuelve si salió bien y, si no, por qué. */
+  /** Trae del servidor, justo al preguntar, las ventas de hoy, el fiado o el menú. Si falla, la respuesta lo dice. */
+  traerDatos?: (necesita: Array<"ventas" | "fiado" | "menu">) => Promise<Partial<ContextoVoz>>;
   onAccion?: (a: AccionVoz) => Promise<{ ok: boolean; mensaje?: string }>;
 }) {
   const [abierta, setAbierta] = useState(false);
@@ -35,9 +37,19 @@ export function BarraVoz({ colmadoId, pedidos, moneda, enfocadoId, onEnfocar, re
   estadoActual.current = { pedidos, enfocadoId, moneda, repartidores, confirmar };
 
   const alTexto = (texto: string) => {
+    const cmd = interpretar(texto);
+    const necesita = datosNecesarios(cmd);
+    if (necesita.length && traerDatos) {
+      setRespuesta("Consultando…"); voz.setEstado("pensando");
+      traerDatos(necesita).catch(() => ({}) as Partial<ContextoVoz>).then((extra) => procesar(texto, extra));
+      return;
+    }
+    procesar(texto, {});
+  };
+  const procesar = (texto: string, extra: Partial<ContextoVoz>) => {
     const { pedidos: ps, enfocadoId: foco, moneda: m, repartidores: reps, confirmar: nivel } = estadoActual.current;
     const vigente = pendiente.current && pendiente.current.hasta > Date.now() ? pendiente.current.accion : null;
-    const r = ejecutar(interpretar(texto), { pedidos: ps, enfocadoId: foco, ultima: ultima.current, moneda: m, pendiente: vigente, repartidores: reps, confirmar: nivel });
+    const r = ejecutar(interpretar(texto), { ...extra, pedidos: ps, enfocadoId: foco, ultima: ultima.current, moneda: m, pendiente: vigente, repartidores: reps, confirmar: nivel });
     // Cualquier cosa distinta de «sí» borra la pregunta que estaba esperando; solo una pregunta nueva la reemplaza.
     pendiente.current = r.pedir ? { accion: r.pedir, hasta: Date.now() + ESPERA_SI_MS } : null;
     onEnfocar(r.enfocadoId);

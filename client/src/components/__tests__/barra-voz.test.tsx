@@ -86,6 +86,28 @@ describe("Barra de voz", () => {
     expect(onAccion).not.toHaveBeenCalled();
   });
 
+  it("una venta por voz trae el menú, lee el total y solo se registra después del «sí»", async () => {
+    const onAccion = vi.fn(async () => ({ ok: true }));
+    const traerDatos = vi.fn(async () => ({ menu: [{ id: 7, nombre: "Arroz", precio: "60", disponible: true, inventario: 10 }] }));
+    render(<BarraVoz colmadoId={1} pedidos={pedidos} moneda="RD$" enfocadoId={null} onEnfocar={vi.fn()} onAccion={onAccion} traerDatos={traerDatos} />);
+    hablar("véndele dos arroz");
+    await waitFor(() => expect(screen.getByTestId("respuesta-voz").textContent).toContain("¿Registro la venta?"));
+    expect(traerDatos).toHaveBeenCalledWith(["menu"]);
+    expect(onAccion).not.toHaveBeenCalled();
+    hablar("sí");
+    await waitFor(() => expect(onAccion).toHaveBeenCalledTimes(1));
+    expect(onAccion.mock.calls[0][0]).toMatchObject({ tipo: "venta", items: [{ menuProductoId: 7, cantidad: 2 }], metodo: "efectivo" });
+  });
+
+  it("si no se pueden traer los datos, lo dice y no hace nada", async () => {
+    const onAccion = vi.fn(async () => ({ ok: true }));
+    const traerDatos = vi.fn(async () => { throw new Error("sin red"); });
+    render(<BarraVoz colmadoId={1} pedidos={pedidos} moneda="RD$" enfocadoId={null} onEnfocar={vi.fn()} onAccion={onAccion} traerDatos={traerDatos} />);
+    hablar("véndele dos arroz");
+    await waitFor(() => expect(screen.getByTestId("respuesta-voz").textContent).toContain("No pude leer el menú"));
+    expect(onAccion).not.toHaveBeenCalled();
+  });
+
   it("avisa si no hay permiso de micrófono y se puede cerrar", async () => {
     ver();
     fireEvent.click(screen.getByTestId("btn-microfono"));
