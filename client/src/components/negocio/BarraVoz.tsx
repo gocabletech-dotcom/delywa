@@ -138,7 +138,7 @@ export function BarraVoz({ colmadoId, pedidos, moneda, enfocadoId, onEnfocar, re
     );
   }
   return (
-    <div className="fixed bottom-4 right-4 z-40 flex flex-col items-end gap-2" data-testid="barra-voz">
+    <div className="fixed bottom-24 right-4 z-[45] lg:bottom-4 flex flex-col items-end gap-2" data-testid="barra-voz">
       {abierta && (
         <div className="w-[min(92vw,22rem)] rounded-2xl border border-slate-200 bg-white p-3 shadow-xl space-y-2" role="region" aria-label="Asistente de voz" data-testid="panel-voz">
           <div className="flex items-center justify-between">
