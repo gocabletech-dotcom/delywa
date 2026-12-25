@@ -67,18 +67,6 @@ describe("Evolution ya no se usa", () => {
     }
   });
 
-  it("un negocio que aún tiene datos de Evolution no envía por ahí: sin Meta habilitada no hay canal", async () => {
-    simular({ "message/sendText": { body: { key: {} } } });
-    await t.db.update(colmados).set({
-      whatsappProvider: "evolution", evolutionApiUrl: "https://evo.ejemplo.test", evolutionApiKey: "llave-evo", evolutionInstanceName: "tienda_1",
-      tecnologiasHabilitadas: {},
-    }).where(eq(colmados.id, negocio.id));
-    expect(whatsappDisponible(t.env, await negocioActual())).toBe(false);
-    expect(await enviarWhatsApp(t.env, await negocioActual(), "+1 (809) 555-0001", "Hola")).toBe(false);
-    expect(llamadas).toHaveLength(0);
-    // Se deja el negocio como estaba para las pruebas de Meta.
-    await t.db.update(colmados).set({ whatsappProvider: "meta", evolutionApiUrl: null, evolutionApiKey: null, evolutionInstanceName: null }).where(eq(colmados.id, negocio.id));
-  });
 });
 
 describe("Meta Cloud API", () => {
@@ -102,7 +90,7 @@ describe("Meta Cloud API", () => {
     expect(llamadas[0].url).toBe(graphUrl("oauth/access_token"));
     expect(llamadas[0].url).not.toContain("secreto");
     expect(String(llamadas[0].init!.body)).toContain("client_secret=secreto-de-prueba");
-    expect(await negocioActual()).toMatchObject({ whatsappPhoneNumberId: "555000111", whatsappAccessToken: "token-del-negocio", whatsappProvider: "meta" });
+    expect(await negocioActual()).toMatchObject({ whatsappPhoneNumberId: "555000111", whatsappAccessToken: "token-del-negocio" });
 
     // Sin PIN: queda conectado, avisa que falta registrar; la app sí se suscribe a la cuenta de WhatsApp.
     expect(res.json.avisos).toEqual(expect.arrayContaining([expect.stringContaining("PIN")]));

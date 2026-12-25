@@ -31,7 +31,7 @@ proto.mapToDriverValue = function (value: unknown) {
 };
 
 // ---------- Columnas secretas ----------
-// Tokens y llaves de terceros (WhatsApp de Meta, Evolution) se guardan cifrados en la base.
+// Tokens y llaves de terceros (WhatsApp de Meta) se guardan cifrados en la base.
 // El cifrado lo pone el servidor (worker/lib/secretos.ts); aquí solo está el enganche, para que
 // este archivo, que también usa el navegador, no cargue nada de criptografía.
 export const codecSecretos: { cifrar: (texto: string) => string; descifrar: (guardado: string) => string } = {

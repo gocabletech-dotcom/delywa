@@ -131,7 +131,7 @@ negocioRoutes.post("/api/user/register-colmado", requireAuth, async (c) => {
 // ---------- Negocios ----------
 
 // La plataforma ve todos los datos del negocio, pero los tokens nunca salen completos del servidor.
-const paraPlataforma = async (db: ReturnType<typeof getDb>) => (await getAllColmados(db)).map(({ evolutionApiKey: _k, evolutionApiUrl: _u, evolutionInstanceName: _i, ...n }) => ({
+const paraPlataforma = async (db: ReturnType<typeof getDb>) => (await getAllColmados(db)).map((n) => ({
   ...n,
   whatsappAccessToken: n.whatsappAccessToken ? `••••${n.whatsappAccessToken.slice(-4)}` : null,
 }));

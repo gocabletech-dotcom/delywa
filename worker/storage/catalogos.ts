@@ -57,11 +57,12 @@ export async function cancelarSuscripcion(db: Db, id: number): Promise<void> {
 export async function getSuscripcionesProximasAVencer(
   db: Db,
   diasAntes: number,
-): Promise<Array<Suscripcion & { colmado: Colmado; plan: Plan }>> {
+): Promise<Array<Suscripcion & { colmado: Pick<Colmado, "id" | "nombre" | "slug" | "whatsappNumero" | "planId">; plan: Plan }>> {
   const ahora = new Date();
   const fechaLimite = new Date(ahora.getTime() + diasAntes * 24 * 60 * 60 * 1000);
   const result = await db
-    .select({ suscripcion: suscripciones, colmado: colmados, plan: planes })
+    // D1 no deja más de 100 columnas por consulta: del negocio se piden solo los datos que el aviso necesita (y ningún token).
+    .select({ suscripcion: suscripciones, colmado: { id: colmados.id, nombre: colmados.nombre, slug: colmados.slug, whatsappNumero: colmados.whatsappNumero, planId: colmados.planId }, plan: planes })
     .from(suscripciones)
     .innerJoin(colmados, eq(suscripciones.colmadoId, colmados.id))
     .innerJoin(planes, eq(suscripciones.planId, planes.id))

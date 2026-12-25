@@ -246,11 +246,6 @@ export const colmados = sqliteTable("colmados", {
   // Optional title and description shown when a customer tracking link is shared.
   tituloCompartirPedido: text("titulo_compartir_pedido"),
   descripcionCompartirPedido: text("descripcion_compartir_pedido"),
-  // Evolution API: ya no se usa. Las columnas se conservan para no borrar datos guardados.
-  evolutionApiUrl: text("evolution_api_url"),
-  evolutionApiKey: secreto("evolution_api_key"),
-  evolutionInstanceName: text("evolution_instance_name"),
-  whatsappProvider: text("whatsapp_provider").default("meta"), // "meta" or "evolution"
   // Multi-country support
   paisId: integer("pais_id").references(() => paises.id, { onDelete: "set null" }),
   // Address code postal for countries that require it (e.g. US ZIP Code)
@@ -288,7 +283,6 @@ export const colmados = sqliteTable("colmados", {
   index("colmados_negocio_principal_idx").on(t.negocioPrincipalId),
   index("colmados_owner_idx").on(t.ownerUserId),
   index("colmados_wa_phone_id_idx").on(t.whatsappPhoneNumberId),
-  index("colmados_evolution_instance_idx").on(t.evolutionInstanceName),
 ]);
 
 // Shared TypeScript type for the tecnologias_habilitadas JSON field

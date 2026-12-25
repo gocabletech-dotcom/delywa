@@ -2,7 +2,7 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:
 import { codecSecretos } from "@shared/columns";
 import type { Env } from "../env";
 
-// Cifrado de las columnas secretas de la base (tokens de WhatsApp de Meta y llave de Evolution de cada
+// Cifrado de las columnas secretas de la base (tokens de WhatsApp de Meta de cada
 // negocio). Formato guardado: "c1:<iv>:<datos+sello>" en base64, AES-256-GCM con una llave derivada de
 // DELYWA_CLAVE_MAESTRA. Es transparente: el resto del código (incluido el bot) lee y escribe texto normal.
 // Un valor guardado sin el prefijo es de antes del cifrado y se lee tal cual; el cron los va cifrando.
@@ -51,11 +51,11 @@ export async function cifrarSecretosPendientes(env: Env): Promise<number> {
   if (!llave) return 0;
   const pendiente = (col: string) => `(${col} IS NOT NULL AND ${col} <> '' AND ${col} NOT LIKE 'c1:%')`;
   const { results } = await env.DB.prepare(
-    `SELECT id, whatsapp_access_token AS meta, evolution_api_key AS evo FROM colmados WHERE ${pendiente("whatsapp_access_token")} OR ${pendiente("evolution_api_key")} LIMIT 50`,
-  ).all<{ id: number; meta: string | null; evo: string | null }>();
+    `SELECT id, whatsapp_access_token AS meta FROM colmados WHERE ${pendiente("whatsapp_access_token")} LIMIT 50`,
+  ).all<{ id: number; meta: string | null }>();
   for (const f of results) {
-    await env.DB.prepare("UPDATE colmados SET whatsapp_access_token = ?, evolution_api_key = ? WHERE id = ?")
-      .bind(f.meta ? cifrar(f.meta) : f.meta, f.evo ? cifrar(f.evo) : f.evo, f.id).run();
+    await env.DB.prepare("UPDATE colmados SET whatsapp_access_token = ? WHERE id = ?")
+      .bind(f.meta ? cifrar(f.meta) : f.meta, f.id).run();
   }
   return results.length;
 }

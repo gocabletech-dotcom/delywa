@@ -55,7 +55,6 @@ interface Negocio {
   ownerUserId: string | null;
   whatsappPhoneNumberId: string | null;
   whatsappAccessToken: string | null;
-  whatsappProvider: string | null;
   fechaSuscripcion: string;
   tipoNegocio: string;
   impuesto: string | null;

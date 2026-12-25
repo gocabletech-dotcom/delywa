@@ -128,7 +128,7 @@ describe("negocios", () => {
   });
 
   it("nunca entrega credenciales al público", async () => {
-    await t.db.update(colmados).set({ evolutionApiKey: "EVO-SECRETA", evolutionApiUrl: "https://evo.test", botPromptCustom: "prompt interno" }).where(eq(colmados.id, cafe.id));
+    await t.db.update(colmados).set({ botPromptCustom: "prompt interno" }).where(eq(colmados.id, cafe.id));
     expect((await duenoOtro.request("PATCH", `/api/colmados/${cafe.id}/whatsapp-config`, { phoneNumberId: "1", accessToken: "x" })).status).toBe(403);
     expect((await duenoCafe.request("PATCH", `/api/colmados/${cafe.id}/whatsapp-config`, { phoneNumberId: "123", accessToken: "TOKEN-META-SECRETO" })).status).toBe(200);
 
@@ -137,11 +137,9 @@ describe("negocios", () => {
       expect(pub.status).toBe(200);
       expect(pub.json).toMatchObject({ nombre: "Café Ñapa", codigoPais: "DO" });
       const texto = JSON.stringify(pub.json);
-      for (const secreto of ["TOKEN-META-SECRETO", "EVO-SECRETA", "prompt interno", "ownerUserId", "evo.test"]) expect(texto).not.toContain(secreto);
+      for (const secreto of ["TOKEN-META-SECRETO", "prompt interno", "ownerUserId"]) expect(texto).not.toContain(secreto);
     }
     const propio = await duenoCafe.request("GET", `/api/colmados/${cafe.id}`);
-    expect(JSON.stringify(propio.json)).not.toContain("EVO-SECRETA"); // las columnas de Evolution no salen nunca
-    expect(propio.json.evolutionApiKey).toBeUndefined();
     expect(JSON.stringify(propio.json)).not.toContain("TOKEN-META-SECRETO");
     expect((await t.client().request("GET", "/api/colmados/99999")).status).toBe(404);
   });
