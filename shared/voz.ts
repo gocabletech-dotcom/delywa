@@ -560,3 +560,37 @@ export function ejecutar(cmd: Comando, ctx: ContextoVoz): ResultadoVoz {
     default: return aqui("No te entendí. Di «ayuda» para ver lo que puedo hacer.");
   }
 }
+
+// ---------- Jerga propia de cada colmado ----------
+
+export interface JergaVoz { dicho: string; significa: string }
+export const MAX_JERGA = 30;
+
+/** Lee la jerga guardada (JSON). Lo que venga mal formado se ignora: nunca rompe la voz. */
+export function leerJerga(crudo: unknown): JergaVoz[] {
+  let v: unknown = crudo;
+  if (typeof v === "string") { try { v = JSON.parse(v); } catch { return []; } }
+  if (!Array.isArray(v)) return [];
+  const out: JergaVoz[] = [];
+  for (const x of v) {
+    const dicho = typeof x?.dicho === "string" ? x.dicho.trim().slice(0, 60) : "";
+    const significa = typeof x?.significa === "string" ? x.significa.trim().slice(0, 120) : "";
+    if (normalizar(dicho) && normalizar(significa)) out.push({ dicho, significa });
+    if (out.length >= MAX_JERGA) break;
+  }
+  return out;
+}
+
+/** Cambia lo que dijo por lo que significa en tu colmado («dale pa'lla» → «está listo»). Solo palabras completas, la más larga primero. */
+export function aplicarJerga(texto: string, jerga: JergaVoz[]): string {
+  if (!jerga.length) return texto;
+  let t = ` ${normalizar(texto)} `;
+  const orden = jerga.map((j) => ({ d: normalizar(j.dicho), s: j.significa })).filter((j) => j.d).sort((a, b) => b.d.length - a.d.length);
+  for (const j of orden) {
+    if (t.includes(` ${j.d} `)) { t = t.split(` ${j.d} `).join(` ${normalizar(j.s)} `); }
+  }
+  return t.trim();
+}
+
+/** Una frase se cuenta como «no entendida» solo cuando no se reconoce ninguna orden. */
+export const noEntendida = (texto: string) => interpretar(texto).intencion === "desconocido";

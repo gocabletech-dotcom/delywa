@@ -3,8 +3,8 @@
 // Frases y datos inventados; nunca audio real ni datos de producción.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
-import { colmados, planes } from "@shared/schema";
-import { AYUDA, buscarProducto, datosNecesarios, parsearItems, dineroHablado, ejecutar, pedidoNuevoHablado, productosLista, type ContextoVoz, interpretar, numeroDePalabras, pedidoHablado, productosHablados, type PedidoVoz } from "@shared/voz";
+import { colmados, planes, vozFrases } from "@shared/schema";
+import { AYUDA, aplicarJerga, leerJerga, noEntendida, buscarProducto, datosNecesarios, parsearItems, dineroHablado, ejecutar, pedidoNuevoHablado, productosLista, type ContextoVoz, interpretar, numeroDePalabras, pedidoHablado, productosHablados, type PedidoVoz } from "@shared/voz";
 import { createTestApp } from "./helpers";
 import { createUser } from "../storage/users";
 import { workersAI } from "../bot/ia";
@@ -302,6 +302,26 @@ describe("mostrador, fiado y consultas por voz", () => {
   });
 });
 
+describe("jerga propia y frases no entendidas", () => {
+  const jerga = [{ dicho: "dale pa'lla", significa: "está listo" }, { dicho: "la fria", significa: "presidente grande" }];
+  it("cambia lo que dices por lo que significa, solo palabras completas", () => {
+    expect(aplicarJerga("Dale pa'llá", jerga)).toBe("esta listo");
+    expect(aplicarJerga("véndele dos la fría", jerga)).toBe("vendele dos presidente grande");
+    expect(aplicarJerga("la friaje", jerga)).toBe("la friaje");
+    expect(aplicarJerga("lee los pendientes", [])).toBe("lee los pendientes");
+  });
+  it("con la jerga la frase se entiende", () => {
+    expect(noEntendida("dale pa'lla")).toBe(true);
+    expect(noEntendida(aplicarJerga("dale pa'lla", jerga))).toBe(false);
+    expect(interpretar(aplicarJerga("véndele dos la fría", jerga))).toMatchObject({ intencion: "vender", items: [{ cantidad: 2, nombre: "presidente grande" }] });
+  });
+  it("lee la jerga guardada sin romperse con datos malos", () => {
+    expect(leerJerga("no es json")).toEqual([]);
+    expect(leerJerga('[{"dicho":"a","significa":"b"},{"dicho":"","significa":"x"},5]')).toEqual([{ dicho: "a", significa: "b" }]);
+    expect(leerJerga(Array.from({ length: 50 }, (_, i) => ({ dicho: `d${i}`, significa: "x" }))).length).toBe(30);
+  });
+});
+
 describe("transcribir la voz en el servidor", () => {
   let t: Awaited<ReturnType<typeof createTestApp>>;
   let colmado: typeof colmados.$inferSelect, otro: typeof colmados.$inferSelect;
@@ -353,5 +373,41 @@ describe("transcribir la voz en el servidor", () => {
     const r = await dueno.request("POST", `/api/colmados/${colmado.id}/voz/transcribir`, { audioData: audio });
     workersAI.simulada = true;
     expect(r.status).toBe(503);
+  });
+  it("cuenta lo entendido, guarda las frases que no y deja descartarlas", async () => {
+    const url = `/api/colmados/${colmado.id}/voz`;
+    expect((await t.client().request("POST", `${url}/resultado`, { entendida: true })).status).toBe(401);
+    expect((await dueno.request("POST", `${url}/resultado`, {})).status).toBe(400);
+    for (let i = 0; i < 3; i++) expect((await dueno.request("POST", `${url}/resultado`, { entendida: true })).status).toBe(200);
+    await dueno.request("POST", `${url}/resultado`, { entendida: false, frase: "Dale pa'llá!" });
+    await dueno.request("POST", `${url}/resultado`, { entendida: false, frase: "dale pa'lla" });
+    const r = await dueno.request("GET", `${url}/resumen`);
+    expect(r.json).toMatchObject({ entendidas: 3, noEntendidas: 2, porcentaje: 60 });
+    expect(r.json.frases).toHaveLength(1);
+    expect(r.json.frases[0]).toMatchObject({ frase: "dale pa'lla", veces: 2 });
+    expect((await dueno.request("GET", `/api/colmados/${otro.id}/voz/resumen`)).status).toBe(403);
+    expect((await dueno.request("DELETE", `${url}/frases/${r.json.frases[0].id}`)).status).toBe(200);
+    expect((await dueno.request("GET", `${url}/resumen`)).json.frases).toHaveLength(0);
+  });
+  it("si apagas el aprendizaje solo cuenta y no guarda frases", async () => {
+    await dueno.request("PUT", `/api/colmados/${colmado.id}/voz/ajustes`, { aprender: false });
+    await dueno.request("POST", `/api/colmados/${colmado.id}/voz/resultado`, { entendida: false, frase: "algo privado" });
+    expect(await t.db.select().from(vozFrases).where(eq(vozFrases.colmadoId, colmado.id))).toHaveLength(0);
+    await dueno.request("PUT", `/api/colmados/${colmado.id}/voz/ajustes`, { aprender: true });
+  });
+  it("guarda la jerga, la lee y rechaza lo mal formado", async () => {
+    const url = `/api/colmados/${colmado.id}/voz/ajustes`;
+    expect((await t.client().request("GET", url)).status).toBe(401);
+    expect((await dueno.request("GET", url)).json).toEqual({ aprender: true, jerga: [] });
+    const ok = await dueno.request("PUT", url, { jerga: [{ dicho: "la fria", significa: "presidente grande" }] });
+    expect(ok.status).toBe(200);
+    expect((await dueno.request("GET", url)).json).toEqual({ aprender: true, jerga: [{ dicho: "la fria", significa: "presidente grande" }] });
+    expect((await dueno.request("PUT", url, { aprender: false })).json.jerga).toHaveLength(1); // no pisa lo que no se manda
+    await dueno.request("PUT", url, { aprender: true });
+    expect((await dueno.request("PUT", url, { jerga: [{ dicho: "x", significa: "" }] })).status).toBe(400);
+    expect((await dueno.request("PUT", url, { jerga: "hola" })).status).toBe(400);
+    expect((await dueno.request("PUT", url, { jerga: Array.from({ length: 31 }, (_, i) => ({ dicho: `d${i}`, significa: "x" })) })).status).toBe(400);
+    expect((await dueno.request("GET", `/api/colmados/${otro.id}/voz/ajustes`)).status).toBe(403);
+    expect((await dueno.request("PUT", `/api/colmados/${otro.id}/voz/ajustes`, { aprender: false })).status).toBe(403);
   });
 });

@@ -1589,5 +1589,29 @@ export const buzonMensajes = sqliteTable("buzon_mensajes", {
   fecha: integer("fecha", { mode: "timestamp_ms" }).default(sql`(cast(unixepoch('subsec') * 1000 as integer))`).notNull(),
 }, (t) => [index("buzon_mensajes_cuenta_idx").on(t.cuentaId, t.carpeta, t.fecha), index("buzon_mensajes_msgid_idx").on(t.messageId)]);
 
+// Voz: cuántas órdenes se entendieron por día y qué frases no (para afinar la jerga de cada colmado).
+export const vozEstadisticas = sqliteTable("voz_estadisticas", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  colmadoId: integer("colmado_id").notNull(),
+  dia: text("dia").notNull(), // AAAA-MM-DD
+  entendidas: integer("entendidas").notNull().default(0),
+  noEntendidas: integer("no_entendidas").notNull().default(0),
+}, (t) => [uniqueIndex("voz_estadisticas_dia_idx").on(t.colmadoId, t.dia)]);
+/** Ajustes de afinación de la voz. Van en su propia tabla porque colmados ya está en el límite de columnas por consulta de D1. */
+export const vozAjustes = sqliteTable("voz_ajustes", {
+  colmadoId: integer("colmado_id").primaryKey(),
+  /** Guarda las frases no entendidas (solo texto, nunca audio) para enseñarle al colmadero. */
+  aprender: integer("aprender", { mode: "boolean" }).notNull().default(true),
+  /** Jerga propia: lista JSON de {dicho, significa}. */
+  jerga: text("jerga").notNull().default("[]"),
+});
+export const vozFrases = sqliteTable("voz_frases", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  colmadoId: integer("colmado_id").notNull(),
+  frase: text("frase").notNull(),
+  veces: integer("veces").notNull().default(1),
+  ultimaVez: integer("ultima_vez", { mode: "timestamp_ms" }).default(sql`(cast(unixepoch('subsec') * 1000 as integer))`).notNull(),
+}, (t) => [uniqueIndex("voz_frases_frase_idx").on(t.colmadoId, t.frase)]);
+
 export * from "./models/chat";
 export * from "./models/auth";

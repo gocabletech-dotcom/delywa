@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Maximize2, Mic, MicOff, Square, Volume2, X } from "lucide-react";
-import { datosNecesarios, ejecutar, interpretar, pedidoNuevoHablado, SUGERENCIAS, type AccionVoz, type ContextoVoz, type NivelConfirmacion, type PedidoVoz, type Repartidor } from "@shared/voz";
+import { aplicarJerga, datosNecesarios, ejecutar, interpretar, type JergaVoz, pedidoNuevoHablado, SUGERENCIAS, type AccionVoz, type ContextoVoz, type NivelConfirmacion, type PedidoVoz, type Repartidor } from "@shared/voz";
 import { useVoz, leerVelocidad, guardarVelocidad } from "@/hooks/use-voz";
 import { PantallaManosLibres } from "./PantallaManosLibres";
 
@@ -10,7 +10,7 @@ const ESPERA_SI_MS = 25_000;
 
 const ETIQUETA: Record<string, string> = { reposo: "Toca y habla", escuchando: "Te escucho…", pensando: "Pensando…", hablando: "Hablando…" };
 
-export function BarraVoz({ colmadoId, pedidos, moneda, enfocadoId, onEnfocar, repartidores = [], confirmar = "importante", onAccion, leerNuevos = false, cargado = true, traerDatos }: {
+export function BarraVoz({ colmadoId, pedidos, moneda, enfocadoId, onEnfocar, repartidores = [], confirmar = "importante", onAccion, leerNuevos = false, cargado = true, traerDatos, jerga = [], onResultado }: {
   colmadoId: number | undefined; pedidos: PedidoVoz[]; moneda: string; enfocadoId: number | null; onEnfocar: (id: number | null) => void;
   repartidores?: Repartidor[]; confirmar?: NivelConfirmacion;
   /** Lee en voz alta cada pedido nuevo. Solo después de que alguien toque el micrófono (el navegador no deja hablar antes). */
@@ -18,6 +18,10 @@ export function BarraVoz({ colmadoId, pedidos, moneda, enfocadoId, onEnfocar, re
   /** Los pedidos ya llegaron del servidor: los que existen al abrir no se anuncian como nuevos. */
   cargado?: boolean;
   /** Hace la acción con las mismas rutas de los botones. Devuelve si salió bien y, si no, por qué. */
+  /** Jerga propia del negocio: lo que dices se cambia por lo que significa antes de entender la orden. */
+  jerga?: JergaVoz[];
+  /** Avisa si una orden se entendió, para el medidor de Ajustes. Recibe la frase original solo cuando no se entendió. */
+  onResultado?: (entendida: boolean, frase: string) => void;
   /** Trae del servidor, justo al preguntar, las ventas de hoy, el fiado o el menú. Si falla, la respuesta lo dice. */
   traerDatos?: (necesita: Array<"ventas" | "fiado" | "menu">) => Promise<Partial<ContextoVoz>>;
   onAccion?: (a: AccionVoz) => Promise<{ ok: boolean; mensaje?: string }>;
@@ -36,8 +40,11 @@ export function BarraVoz({ colmadoId, pedidos, moneda, enfocadoId, onEnfocar, re
   const estadoActual = useRef({ pedidos, enfocadoId, moneda, repartidores, confirmar });
   estadoActual.current = { pedidos, enfocadoId, moneda, repartidores, confirmar };
 
-  const alTexto = (texto: string) => {
+  const alTexto = (original: string, hablado = true) => {
+    const texto = aplicarJerga(original, jerga);
     const cmd = interpretar(texto);
+    // Solo se cuenta lo que dice el colmadero; tocar una sugerencia no mide nada.
+    if (onResultado && hablado) onResultado(cmd.intencion !== "desconocido", original);
     const necesita = datosNecesarios(cmd);
     if (necesita.length && traerDatos) {
       setRespuesta("Consultando…"); voz.setEstado("pensando");
@@ -72,7 +79,7 @@ export function BarraVoz({ colmadoId, pedidos, moneda, enfocadoId, onEnfocar, re
   const voz = useVoz({ colmadoId, onTexto: alTexto });
 
   // Tocar una sugerencia equivale a decirla.
-  const decir = (frase: string) => { desbloqueada.current = true; voz.callar(); setAbierta(true); alTexto(frase); };
+  const decir = (frase: string) => { desbloqueada.current = true; voz.callar(); setAbierta(true); alTexto(frase, false); };
   const alMicrofono = () => {
     desbloqueada.current = true;
     setAbierta(true);

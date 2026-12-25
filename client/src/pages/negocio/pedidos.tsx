@@ -55,7 +55,7 @@ import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
 import { BarraVoz } from "@/components/negocio/BarraVoz";
-import type { AccionVoz, ContextoVoz } from "@shared/voz";
+import type { AccionVoz, ContextoVoz, JergaVoz } from "@shared/voz";
 import NegocioLayout from "@/components/negocio/NegocioLayout";
 import { buildMapUrl } from "@/lib/mapUtils";
 
@@ -820,6 +820,15 @@ export default function PedidosPage() {
     const productos = Array.isArray(menu) ? menu : Array.isArray(menu?.productos) ? menu.productos : null;
     if (productos) out.menu = productos.map((m: any) => ({ id: m.id, nombre: String(m.nombre), precio: m.precio, disponible: m.disponible !== false, inventario: m.inventario ?? null, inventarioMinimo: m.inventarioMinimo ?? null }));
     return out;
+  };
+  const { data: ajustesVoz } = useQuery<{ aprender: boolean; jerga: JergaVoz[] }>({
+    queryKey: ["voz-ajustes", colmadoId],
+    enabled: !!colmadoId && colmadoData?.vozActiva !== false,
+    queryFn: async () => { const r = await fetch(`/api/colmados/${colmadoId}/voz/ajustes`); if (!r.ok) throw new Error("sin ajustes"); return r.json(); },
+  });
+  // Medidor de «entendió a la primera»: solo manda si se entendió y, cuando no, la frase (nunca el audio).
+  const avisarResultadoVoz = (entendida: boolean, frase: string) => {
+    void fetch(`/api/colmados/${colmadoId}/voz/resultado`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(entendida ? { entendida } : { entendida, frase }) }).catch(() => {});
   };
   const repartidoresVoz = (Array.isArray(deliveries) ? deliveries : []).filter((d: any) => d.estado !== "inactivo").map((d: any) => ({ id: d.id, nombre: d.nombre }));
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -3136,7 +3145,7 @@ export default function PedidosPage() {
         </DialogContent>
       </Dialog>
       {colmadoData && colmadoData.vozActiva !== false && (
-        <BarraVoz colmadoId={colmadoId} pedidos={pedidosParaVoz} moneda={moneda} enfocadoId={focoVozId} onEnfocar={setFocoVozId} repartidores={repartidoresVoz} confirmar={colmadoData.vozConfirmar === "todo" ? "todo" : "importante"} onAccion={hacerPorVoz} traerDatos={traerDatosVoz} leerNuevos={colmadoData.vozLeerNuevos === true} cargado={pedidos !== undefined} />
+        <BarraVoz colmadoId={colmadoId} pedidos={pedidosParaVoz} moneda={moneda} enfocadoId={focoVozId} onEnfocar={setFocoVozId} repartidores={repartidoresVoz} confirmar={colmadoData.vozConfirmar === "todo" ? "todo" : "importante"} onAccion={hacerPorVoz} traerDatos={traerDatosVoz} jerga={ajustesVoz?.jerga ?? []} onResultado={avisarResultadoVoz} leerNuevos={colmadoData.vozLeerNuevos === true} cargado={pedidos !== undefined} />
       )}
     </NegocioLayout>
   );

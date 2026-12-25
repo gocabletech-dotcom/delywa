@@ -49,6 +49,7 @@ import {
   Search,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { VozAfinar } from "@/components/negocio/VozAfinar";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -887,6 +888,7 @@ export default function SettingsPage() {
                         <option value="importante">Solo en lo importante: confirmar con total, cancelar, entregar y mandar con repartidor</option>
                         <option value="todo">Siempre, también al preparar y marcar listo</option>
                       </select>
+                      <VozAfinar colmadoId={colmadoId} />
                     </div>
                   )}
                   <p className="text-xs text-slate-500">Para entender lo que dices, tu navegador puede enviar el audio al servicio de voz de Google o Apple. En iPhone y iPad se usa la inteligencia artificial de Cloudflare. Delywa no guarda el audio.</p>

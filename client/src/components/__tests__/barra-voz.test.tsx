@@ -108,6 +108,16 @@ describe("Barra de voz", () => {
     expect(onAccion).not.toHaveBeenCalled();
   });
 
+  it("la jerga del negocio se entiende y el medidor recibe el resultado", async () => {
+    const onResultado = vi.fn();
+    render(<BarraVoz colmadoId={1} pedidos={pedidos} moneda="RD$" enfocadoId={null} onEnfocar={vi.fn()} jerga={[{ dicho: "dime to", significa: "lee los pendientes" }]} onResultado={onResultado} />);
+    hablar("dime to");
+    await waitFor(() => expect(screen.getByTestId("respuesta-voz").textContent).not.toMatch(/No te entendí/));
+    expect(onResultado).toHaveBeenLastCalledWith(true, "dime to");
+    hablar("blablabla");
+    await waitFor(() => expect(onResultado).toHaveBeenLastCalledWith(false, "blablabla"));
+  });
+
   it("avisa si no hay permiso de micrófono y se puede cerrar", async () => {
     ver();
     fireEvent.click(screen.getByTestId("btn-microfono"));
