@@ -229,4 +229,38 @@ describe("Manos libres y pedidos nuevos", () => {
     await waitFor(() => expect(screen.getByTestId("manos-libres-respuesta").textContent).toContain("¿Confirmo el pedido 10"));
     await waitFor(() => expect(reconocedor).not.toBe(antes)); // se abrió otro reconocimiento para oír el «sí»
   });
+
+  describe("ayuda inteligente con cuota diaria", () => {
+    const fetchOriginal = globalThis.fetch;
+    afterEach(() => { globalThis.fetch = fetchOriginal; });
+    function servidor(respuestas: Record<string, any>) {
+      globalThis.fetch = vi.fn(async (url: any) => {
+        const clave = Object.keys(respuestas).find((k) => String(url).includes(k));
+        return { ok: true, json: async () => (clave ? respuestas[clave] : {}) } as any;
+      }) as any;
+    }
+    it("lo que las reglas no entienden lo entiende la IA y busca el último pedido en el historial", async () => {
+      servidor({
+        "/voz/cuota": { cuota: 40, usadas: 0, restantes: 40 },
+        "/voz/entender": { comando: { intencion: "leer_pedido", nombre: "wally", ultimo: true }, restantes: 39 },
+        "/voz/buscar": { pedidos: [{ id: 9, clienteNombre: "Wally", productos: JSON.stringify([{ nombre: "arroz", cantidad: 3 }]), total: "108", totalConfirmado: "108", estado: "entregado", fecha: null }] },
+      });
+      ver();
+      hablar("wally cuál fue su compra");
+      await waitFor(() => expect(screen.getByTestId("respuesta-voz").textContent).toContain("El último pedido de Wally es el 9"));
+      expect(dicho.at(-1)).toContain("Está entregado");
+    });
+    it("cuando se acaba la cuota avisa y queda en modo manual; las órdenes de siempre siguen", async () => {
+      servidor({ "/voz/cuota": { cuota: 40, usadas: 40, restantes: 0 }, "/voz/entender": { agotada: true, cuota: 40 } });
+      const enfocar = ver();
+      fireEvent.click(screen.getByTestId("btn-microfono"));
+      await waitFor(() => screen.getByTestId("modo-manual-voz"));
+      act(() => { reconocedor.onend(); });
+      hablar("algo raro que no entiende");
+      await waitFor(() => expect(screen.getByTestId("respuesta-voz").textContent).toContain("modo manual"));
+      expect((globalThis.fetch as any).mock.calls.some((c: any[]) => String(c[0]).includes("/voz/entender"))).toBe(false);
+      hablar("léeme el pedido 11");
+      await waitFor(() => expect(enfocar).toHaveBeenCalledWith(11));
+    });
+  });
 });

@@ -3,8 +3,8 @@
 // Frases y datos inventados; nunca audio real ni datos de producción.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
-import { colmados, planes, vozFrases } from "@shared/schema";
-import { AYUDA, aplicarJerga, leerJerga, noEntendida, buscarProducto, datosNecesarios, parsearItems, dineroHablado, ejecutar, pedidoNuevoHablado, productosLista, type ContextoVoz, interpretar, numeroDePalabras, pedidoHablado, productosHablados, type PedidoVoz } from "@shared/voz";
+import { colmados, configuracionSistema, pedidos, planes, vozFrases } from "@shared/schema";
+import { comandoDeIA, historialHablado, nombreParecido, AYUDA, aplicarJerga, leerJerga, noEntendida, buscarProducto, datosNecesarios, parsearItems, dineroHablado, ejecutar, pedidoNuevoHablado, productosLista, type ContextoVoz, interpretar, numeroDePalabras, pedidoHablado, productosHablados, type PedidoVoz } from "@shared/voz";
 import { createTestApp } from "./helpers";
 import { createUser } from "../storage/users";
 import { workersAI } from "../bot/ia";
@@ -84,12 +84,12 @@ describe("hablar y navegar los pedidos", () => {
   });
   it("busca por número y por nombre; si hay dos Ana, pregunta cuál", () => {
     expect(ejecutar({ intencion: "leer_pedido", numero: 11 }, base).enfocadoId).toBe(11);
-    expect(ejecutar({ intencion: "leer_pedido", numero: 99 }, base).respuesta).toContain("No encuentro el pedido 99");
+    expect(ejecutar({ intencion: "leer_pedido", numero: 99 }, base).buscar).toEqual({ numero: 99, nombre: undefined }); // no está entre los activos: se busca en el historial
     expect(ejecutar({ intencion: "leer_pedido", nombre: "pedro" }, base).enfocadoId).toBe(11);
     const dos = ejecutar({ intencion: "leer_pedido", nombre: "ana" }, base);
     expect(dos.respuesta).toBe("Hay 2 pedidos de ana: el 10, el 12. Dime cuál.");
     expect(dos.enfocadoId).toBeNull();
-    expect(ejecutar({ intencion: "leer_pedido", nombre: "luis" }, base).respuesta).toContain("No encuentro un pedido de luis");
+    expect(ejecutar({ intencion: "leer_pedido", nombre: "luis" }, base).buscar).toEqual({ numero: undefined, nombre: "luis" });
   });
   it("sin pedidos, repetir, ayuda, callar y lo no entendido", () => {
     const vacio = { pedidos: [], enfocadoId: null, ultima: "" };
@@ -409,5 +409,78 @@ describe("transcribir la voz en el servidor", () => {
     expect((await dueno.request("PUT", url, { jerga: Array.from({ length: 31 }, (_, i) => ({ dicho: `d${i}`, significa: "x" })) })).status).toBe(400);
     expect((await dueno.request("GET", `/api/colmados/${otro.id}/voz/ajustes`)).status).toBe(403);
     expect((await dueno.request("PUT", `/api/colmados/${otro.id}/voz/ajustes`, { aprender: false })).status).toBe(403);
+  });
+
+  describe("buscar en todo el historial y la ayuda inteligente con cuota diaria", () => {
+    let ordenIA: unknown = { intencion: "leer_pedido", nombre: "wally", ultimo: true };
+    beforeAll(async () => {
+      await t.db.insert(pedidos).values([
+        { colmadoId: colmado.id, clienteNombre: "Wally Prueba", clienteWhatsapp: "18095550901", clienteUbicacion: "Calle 1", productos: JSON.stringify([{ nombre: "Arroz", cantidad: 3 }]), total: "108", montoPago: "0", estado: "entregado" },
+        { colmadoId: colmado.id, clienteNombre: "Wally Prueba", clienteWhatsapp: "18095550901", clienteUbicacion: "Calle 1", productos: JSON.stringify([{ nombre: "Pan", cantidad: 1 }]), total: "25", montoPago: "0", estado: "entregado" },
+        { colmadoId: otro.id, clienteNombre: "Wally Ajeno", clienteWhatsapp: "18095550902", clienteUbicacion: "Calle 2", productos: "[]", total: "1", montoPago: "0", estado: "pendiente" },
+      ] as any);
+      workersAI.run = async (_env, modelo) => (modelo.includes("whisper") ? { text: "lee los pendientes" } : { response: JSON.stringify(ordenIA), usage: { prompt_tokens: 600, completion_tokens: 30 } });
+    });
+    it("encuentra el último pedido de un cliente, también los entregados, aunque el nombre llegue mal escrito", async () => {
+      const url = `/api/colmados/${colmado.id}/voz/buscar`;
+      expect((await t.client().request("GET", `${url}?nombre=wally`)).status).toBe(401);
+      const r = await dueno.request("GET", `${url}?nombre=${encodeURIComponent("Gualy")}`);
+      expect(r.status).toBe(200);
+      expect(r.json.pedidos).toHaveLength(2);
+      expect(r.json.pedidos[0].clienteNombre).toBe("Wally Prueba");
+      expect(r.json.pedidos[0].id).toBeGreaterThan(r.json.pedidos[1].id); // el más reciente primero
+      expect(r.json.pedidos.some((p: any) => p.clienteNombre === "Wally Ajeno")).toBe(false); // nunca de otro negocio
+      expect(historialHablado(r.json.pedidos, { nombre: "wally" })).toContain(`El último pedido de Wally Prueba es el ${r.json.pedidos[0].id}`);
+      expect((await dueno.request("GET", `${url}?numero=${r.json.pedidos[1].id}`)).json.pedidos).toHaveLength(1);
+      expect((await dueno.request("GET", url)).status).toBe(400);
+    });
+    it("la IA dice cuál orden es y gasta una de la cuota; al acabarse avisa y queda en manual", async () => {
+      await t.db.insert(configuracionSistema).values({ clave: "ia_voz_ordenes_diarias", valor: "2" } as any);
+      const url = `/api/colmados/${colmado.id}/voz`;
+      expect((await dueno.request("GET", `${url}/cuota`)).json).toMatchObject({ cuota: 2, restantes: 2 });
+      const r1 = await dueno.request("POST", `${url}/entender`, { texto: "wally cuál fue su compra" });
+      expect(r1.json).toEqual({ comando: { intencion: "leer_pedido", nombre: "wally", ultimo: true }, restantes: 1 });
+      ordenIA = { intencion: "borrar_todo", monto: 99999999 };
+      expect((await dueno.request("POST", `${url}/entender`, { texto: "borra todo" })).json.comando).toEqual({ intencion: "desconocido" });
+      expect((await dueno.request("POST", `${url}/entender`, { texto: "otra cosa" })).json).toEqual({ agotada: true, cuota: 2 });
+      expect((await dueno.request("GET", `${url}/cuota`)).json.restantes).toBe(0);
+      // La cuota es de cada negocio: el otro no se ve afectado ni se puede usar.
+      expect((await dueno.request("POST", `/api/colmados/${otro.id}/voz/entender`, { texto: "hola" })).status).toBe(403);
+    });
+  });
+});
+
+describe("buscar sin buscar: relleno, nombres parecidos y respuesta de la IA", () => {
+  const casos: Array<[string, object]> = [
+    ["búscame el último pedido de Wally", { intencion: "leer_pedido", nombre: "wally", ultimo: true }],
+    ["Oye, tráeme lo de Wally por favor", { intencion: "leer_pedido", nombre: "wally" }],
+    ["¿qué pidió doña Rosa ayer?", { intencion: "leer_pedido", nombre: "rosa", ultimo: true }],
+    ["el último de Ana", { intencion: "leer_pedido", nombre: "ana", ultimo: true }],
+    ["búscame el pedido 214", { intencion: "leer_pedido", numero: 214 }],
+    ["por favor, lee los pendientes", { intencion: "leer_pendientes" }],
+    ["el de Wally ponlo listo", { intencion: "listo", nombre: "wally" }],
+  ];
+  for (const [frase, esperado] of casos) it(`«${frase}»`, () => expect(interpretar(frase)).toMatchObject(esperado));
+  it("no confunde una orden con una búsqueda", () => {
+    expect(interpretar("cancela el de Ana").intencion).toBe("cancelar");
+    expect(interpretar("los pedidos de hoy").intencion).not.toBe("leer_pedido");
+  });
+  it("nombres que el dictado escribe mal", () => {
+    expect(nombreParecido("wali", "Wally Moya")).toBe(true);
+    expect(nombreParecido("gualy", "Wally")).toBe(true);
+    expect(nombreParecido("rosa", "Rosaura Díaz")).toBe(true);
+    expect(nombreParecido("pedro", "Pablo")).toBe(false);
+  });
+  it("el último pedido de alguien que no está activo se busca en el historial", () => {
+    const base: ContextoVoz = { pedidos: [], enfocadoId: null, ultima: "" };
+    expect(ejecutar({ intencion: "leer_pedido", nombre: "wally", ultimo: true }, base).buscar).toEqual({ nombre: "wally" });
+    expect(historialHablado([], { nombre: "wally" })).toBe("No encuentro pedidos de wally.");
+  });
+  it("lo que diga la IA se limpia: solo órdenes conocidas y números razonables", () => {
+    expect(comandoDeIA({ intencion: "listo", nombre: "Ana", numero: null })).toEqual({ intencion: "listo", nombre: "Ana" });
+    expect(comandoDeIA({ intencion: "hackear" })).toEqual({ intencion: "desconocido" });
+    expect(comandoDeIA({ intencion: "aceptar", monto: -5 })).toEqual({ intencion: "aceptar" });
+    expect(comandoDeIA({ intencion: "vender" })).toEqual({ intencion: "desconocido" });
+    expect(comandoDeIA("basura")).toEqual({ intencion: "desconocido" });
   });
 });

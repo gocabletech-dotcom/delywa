@@ -1,7 +1,8 @@
 import { Hono } from "hono";
 import { and, desc, eq, gte, sql } from "drizzle-orm";
-import { menuProductos, vozAjustes, vozEstadisticas, vozFrases } from "@shared/schema";
-import { leerJerga, MAX_JERGA, normalizar } from "@shared/voz";
+import { menuProductos, pedidos, vozAjustes, vozEstadisticas, vozFrases } from "@shared/schema";
+import { leerJerga, MAX_JERGA, nombreParecido, normalizar } from "@shared/voz";
+import { cuotaVozDiaria, entenderOrden, usadasHoy } from "../lib/voz-ia";
 import type { AppEnv } from "../env";
 import { getDb } from "../db";
 import { requireAuth } from "../lib/auth";
@@ -133,4 +134,68 @@ vozRoutes.delete("/api/colmados/:id/voz/frases/:fid", requireAuth, async (c) => 
   if (!(await puedeOperar(db, c.var.user, id))) return c.json({ error: "No autorizado" }, 403);
   await db.delete(vozFrases).where(and(eq(vozFrases.id, Number(c.req.param("fid"))), eq(vozFrases.colmadoId, id)));
   return c.json({ ok: true });
+});
+
+// ---------- Buscar en todos los pedidos (no solo los activos) ----------
+
+/** «el último de Wally», «el pedido 9»: los más recientes primero, hasta 5. Solo los de este negocio. */
+vozRoutes.get("/api/colmados/:id/voz/buscar", requireAuth, async (c) => {
+  c.header("Cache-Control", "no-store");
+  const db = getDb(c.env.DB);
+  const id = Number(c.req.param("id"));
+  if (!(await puedeOperar(db, c.var.user, id))) return c.json({ error: "No autorizado" }, 403);
+  const numero = Number(c.req.query("numero"));
+  const nombre = String(c.req.query("nombre") ?? "").slice(0, 60);
+  const campos = { id: pedidos.id, clienteNombre: pedidos.clienteNombre, productos: pedidos.productos, total: pedidos.total, totalConfirmado: pedidos.totalConfirmado, tipoEntrega: pedidos.tipoEntrega, estado: pedidos.estado, fecha: pedidos.fechaCreacion };
+  let hallados: any[] = [];
+  if (Number.isInteger(numero) && numero > 0) {
+    hallados = await db.select(campos).from(pedidos).where(and(eq(pedidos.colmadoId, id), eq(pedidos.id, numero))).limit(1);
+  } else if (normalizar(nombre)) {
+    const recientes = await db.select(campos).from(pedidos).where(eq(pedidos.colmadoId, id)).orderBy(desc(pedidos.id)).limit(300);
+    const exactos = recientes.filter((p) => normalizar(p.clienteNombre ?? "").includes(normalizar(nombre)));
+    hallados = (exactos.length ? exactos : recientes.filter((p) => nombreParecido(nombre, p.clienteNombre ?? ""))).slice(0, 5);
+  } else return c.json({ error: "Dime el número o el nombre" }, 400);
+  const colmado = await getColmado(db, id);
+  return c.json({
+    pedidos: hallados.map((p) => ({ ...p, fecha: p.fecha instanceof Date ? p.fecha.getTime() : p.fecha })),
+    zonaHoraria: colmado ? await getColmadoTimezone(db, colmado) : undefined,
+  });
+});
+
+// ---------- IA de respaldo, con cuota diaria por negocio ----------
+
+vozRoutes.get("/api/colmados/:id/voz/cuota", requireAuth, async (c) => {
+  c.header("Cache-Control", "no-store");
+  const db = getDb(c.env.DB);
+  const id = Number(c.req.param("id"));
+  if (!(await puedeOperar(db, c.var.user, id))) return c.json({ error: "No autorizado" }, 403);
+  const colmado = await getColmado(db, id);
+  if (!colmado) return c.json({ error: "No existe ese negocio" }, 404);
+  const dia = hoy(await getColmadoTimezone(db, colmado));
+  const [cuota, usadas] = await Promise.all([cuotaVozDiaria(db), usadasHoy(db, id, dia)]);
+  return c.json({ cuota, usadas, restantes: Math.max(0, cuota - usadas) });
+});
+
+/** Solo para lo que las reglas no entendieron. Devuelve la orden (que el teléfono vuelve a pasar por las reglas y confirmaciones). */
+vozRoutes.post("/api/colmados/:id/voz/entender", requireAuth, async (c) => {
+  const db = getDb(c.env.DB);
+  const id = Number(c.req.param("id"));
+  if (!(await puedeOperar(db, c.var.user, id))) return c.json({ error: "No autorizado" }, 403);
+  const colmado = await getColmado(db, id);
+  if (!colmado) return c.json({ error: "No existe ese negocio" }, 404);
+  if (colmado.vozActiva === false) return c.json({ error: "La voz está apagada en este negocio" }, 409);
+  const body = await c.req.json().catch(() => ({}));
+  const texto = typeof body.texto === "string" ? body.texto.trim() : "";
+  if (!normalizar(texto)) return c.json({ error: "No dijiste nada" }, 400);
+  if (!(await permitirEvento(db, `voz-ia:${id}`, 30, 10 * 60_000))) return c.json({ error: "Demasiadas órdenes seguidas. Espera un momento." }, 429);
+  const dia = hoy(await getColmadoTimezone(db, colmado));
+  try {
+    const r = await entenderOrden(c.env, db, id, dia, texto);
+    if ("sinIA" in r) return c.json({ sinIA: true });
+    if ("agotada" in r) return c.json({ agotada: true, cuota: r.cuota });
+    return c.json({ comando: r.comando, restantes: r.restantes });
+  } catch (err) {
+    console.error("[voz] La IA no pudo entender:", err instanceof Error ? err.message : err);
+    return c.json({ sinIA: true });
+  }
 });

@@ -1590,6 +1590,8 @@ export const vozEstadisticas = sqliteTable("voz_estadisticas", {
   dia: text("dia").notNull(), // AAAA-MM-DD
   entendidas: integer("entendidas").notNull().default(0),
   noEntendidas: integer("no_entendidas").notNull().default(0),
+  /** Órdenes que entendió la IA de respaldo ese día (tienen cuota diaria por negocio). */
+  iaUsadas: integer("ia_usadas").notNull().default(0),
 }, (t) => [uniqueIndex("voz_estadisticas_dia_idx").on(t.colmadoId, t.dia)]);
 /** Ajustes de afinación de la voz. Van en su propia tabla porque colmados ya está en el límite de columnas por consulta de D1. */
 export const vozAjustes = sqliteTable("voz_ajustes", {

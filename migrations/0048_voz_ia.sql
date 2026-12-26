@@ -1,0 +1,1 @@
+ALTER TABLE `voz_estadisticas` ADD `ia_usadas` integer DEFAULT 0 NOT NULL;

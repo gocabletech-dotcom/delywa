@@ -337,6 +337,13 @@
       "when": 1798228544937,
       "tag": "0047_quitar_evolution",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "6",
+      "when": 1798304969769,
+      "tag": "0048_voz_ia",
+      "breakpoints": true
     }
   ]
 }

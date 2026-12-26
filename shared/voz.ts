@@ -16,6 +16,8 @@ export interface Comando {
   intencion: Intencion; numero?: number; nombre?: string; monto?: number; repartidor?: string;
   /** Venta de mostrador: lo vendido y cómo pagó. Con «fiado», nombre es el cliente. */
   items?: ItemDicho[]; metodo?: MetodoVenta;
+  /** «el último de Wally»: el más reciente, también entre los ya entregados. */
+  ultimo?: boolean;
 }
 
 export const sinAcentos = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "");
@@ -136,6 +138,8 @@ function interpretarNegocio(t: string): Comando | null {
 }
 
 const PARADA = "(?:en|por|a|con|total|para)";
+/** Palabras que no pueden ser parte del nombre del cliente. */
+const NO_NOMBRE = /^(ponlo|ponla|pon|listo|lista|mandalo|mandala|manda|envialo|enviala|cancelalo|cancelala|cancela|aceptalo|aceptala|acepta|confirmalo|confirmala|preparalo|preparala|prepara|entregado|entregada|entregalo|ya|esta|que|y|en|por|a|con|para|hoy|ayer)$/;
 
 /** De qué pedido se habla: «el pedido 214», «el 214», «el de Ana». Sin nada de eso, el que está resaltado. */
 function objetivoDe(t: string): { numero?: number; nombre?: string } {
@@ -144,7 +148,10 @@ function objetivoDe(t: string): { numero?: number; nombre?: string } {
   const e = t.match(/\bel\s+(\d+)\b/);
   if (e) return { numero: Number(e[1]) };
   const q = t.match(new RegExp(`\\b(?:el|la)\\s+de\\s+(?:dona\\s+|don\\s+)?([a-z]+(?:\\s+[a-z]+)?)(?=\\s+${PARADA}\\b|$)`));
-  if (q) return { nombre: q[1] };
+  if (q && !NO_NOMBRE.test(q[1].split(" ").pop()!)) return { nombre: q[1] };
+  // «el de Wally ponlo listo», «lo de Ana mándalo con Juan»: el nombre llega hasta la primera palabra de orden.
+  const q2 = t.match(/\b(?:el|la|lo)\s+de\s+(?:dona\s+|don\s+)?([a-z]+(?:\s+[a-z]+)?)/);
+  if (q2) { const palabras = q2[1].split(" "); const corte = palabras.findIndex((w) => NO_NOMBRE.test(w)); const n = (corte === -1 ? palabras : palabras.slice(0, corte)).join(" "); if (n) return { nombre: n }; }
   return {};
 }
 
@@ -167,11 +174,68 @@ function interpretarAccion(t: string, _crudo: string): Comando | null {
   return null;
 }
 
+// ---------- Relleno y nombres parecidos ----------
+
+/** Lo que se dice antes de la orden y no cambia nada: «oye, búscame…», «por favor dime…». */
+const RELLENO = /^(?:(?:oye|oiga|mira|mire|ok|okay|bueno|bien|a ver|ey|hey|claro|por favor|porfa|hazme el favor de|hazme el favor y|me haces el favor de|quiero|quisiera|necesito|puedes|podrias|me puedes)\s+)+/;
+const VER = "(?:buscame|busca|buscar|buscalo|traeme|trae|ensename|ensena|muestrame|muestra|dime|leeme|lee|abre|abreme|ver|mirame|mira|dame|ponme|pon|sacame|saca|quiero ver|dejame ver)";
+
+export function quitarRelleno(t: string): string {
+  const s = t.replace(RELLENO, "").replace(/\s+(?:por favor|porfa|gracias)$/, "").trim();
+  return s || t;
+}
+
+/** Quita lo que suena igual en el español dominicano y en los errores del dictado: «Wali», «Gualy», «Wally». */
+export function sonido(t: string): string {
+  return normalizar(t)
+    .replace(/^gu(?=[aeiou])|^w/g, "u").replace(/\s(?:gu(?=[aeiou])|w)/g, " u")
+    .replace(/v/g, "b").replace(/ll/g, "y").replace(/[zc](?=[ei])/g, "s").replace(/z/g, "s").replace(/h/g, "")
+    .replace(/qu/g, "k").replace(/c(?=[aou])/g, "k").replace(/(?<=[a-z])i\b/g, "y").replace(/([a-z])\1+/g, "$1");
+}
+
+function distancia(a: string, b: string): number {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length];
+}
+
+/** ¿El nombre que se dijo es el de este cliente? Basta con que cada palabra dicha se parezca a una del nombre. */
+export function nombreParecido(dicho: string, cliente: string): boolean {
+  const a = normalizar(dicho), b = normalizar(cliente);
+  if (!a || !b) return false;
+  if (b.includes(a)) return true;
+  const palabrasCliente = sonido(b).split(" ");
+  return sonido(a).split(" ").filter((w) => !["de", "del", "la", "el", "don", "dona"].includes(w)).every((w) =>
+    palabrasCliente.some((c) => c === w || c.startsWith(w) && w.length >= 3 || (w.length >= 4 && distancia(w, c) <= (w.length >= 7 ? 2 : 1))));
+}
+
+/** «búscame el último pedido de Wally», «lo de Ana», «qué pidió Rosa», «el pedido de ayer de Juan». Nada de acciones aquí. */
+function buscarPedido(t: string): Comando | null {
+  if (/\b(cancela|anula|rechaza|acepta|confirma|aprueba|manda|envia|asigna|prepara|entrega|listo|lista)\w*\b/.test(t)) return null;
+  const nombre = "(?:dona\\s+|don\\s+|la\\s+senora\\s+|el\\s+senor\\s+)?([a-z]+(?:\\s+[a-z]+){0,2}?)";
+  const fin = "(?:\\s+(?:de\\s+)?(?:hoy|ayer|anoche))?$";
+  const ultimo = new RegExp(`^(?:${VER}\\s+)?(?:el|la|los|las)?\\s*(?:ultim[oa]s?|mas reciente)\\s+(?:pedidos?\\s+|orden(?:es)?\\s+)?(?:que\\s+(?:hizo|pidio|mando)\\s+|de\\s+)${nombre}${fin}`);
+  const deQuien = new RegExp(`^(?:${VER}\\s+)?(?:lo|el|la|los|las)?\\s*(?:pedidos?\\s+|orden(?:es)?\\s+)?(?:de|del)\\s+${nombre}${fin}`);
+  const pidio = new RegExp(`^(?:${VER}\\s+)?(?:que|lo que)\\s+(?:pidio|mando a pedir|encargo|compro)\\s+${nombre}${fin}`);
+  for (const [re, esUltimo] of [[ultimo, true], [pidio, true], [deQuien, false]] as const) {
+    const m = t.match(re);
+    if (m && m[1] && !["hoy", "ayer", "antes", "nuevo", "nuevos"].includes(m[1])) return { intencion: "leer_pedido", nombre: m[1], ...(esUltimo ? { ultimo: true } : {}) };
+  }
+  // «búscame el pedido 214», «trae la orden 9»
+  const n = t.match(new RegExp(`^${VER}\\s+(?:el\\s+|la\\s+)?(?:pedido|orden)\\s+(?:numero\\s+)?([a-z0-9 ]+)$`));
+  if (n) { const num = numeroDePalabras(n[1]); if (num !== null && num > 0) return { intencion: "leer_pedido", numero: num }; }
+  return null;
+}
+
 /** Entiende una frase corta del colmadero. Lo que no reconoce es «desconocido»: nunca se adivina. */
 export function interpretar(texto: string): Comando {
   const crudo = String(texto ?? "").replace(/(\d)[,.](\d{3})(?!\d)/g, "$1$2"); // «1,200» es mil doscientos
-  const t = normalizar(crudo);
+  const t = quitarRelleno(normalizar(crudo));
   if (!t) return { intencion: "desconocido" };
+  const buscar = buscarPedido(t);
+  if (buscar) return buscar;
   if (/^(si|sii+|claro|dale|correcto|afirmativo|confirmo|eso es|ok|okay)$/.test(t)) return { intencion: "si" };
   if (/^(no|nop|negativo|nada|olvidalo|dejalo asi)$/.test(t)) return { intencion: "no" };
   if (/^(callate|silencio|para|parate|basta|calla|deja de hablar|ya|cancela la lectura|ya esta bien|gracias)$/.test(t)) return { intencion: "callar" };
@@ -338,9 +402,11 @@ export interface ResultadoVoz {
   correr?: AccionVoz;
   /** Preguntar primero: la respuesta es la pregunta y la orden queda esperando «sí». */
   pedir?: AccionVoz;
+  /** No está entre los activos (o pidió «el último»): buscarlo en todos los pedidos del negocio. */
+  buscar?: { numero?: number; nombre?: string };
 }
 
-export const AYUDA = "Puedes decir: lee los pendientes, el siguiente, el pedido 214, el de Ana. Para actuar: acéptalo en 450, empieza a preparar, está listo, mándalo con Juan, entregado, o cancélalo. Del negocio: cuánto vendí hoy, qué se acabó, cuánto debe doña Rosa, doña Rosa abonó 500, o véndele dos arroz. Y repite, o cállate.";
+export const AYUDA = "Puedes decir: lee los pendientes, el siguiente, el pedido 214, el de Ana, búscame el último de Wally. Para actuar: acéptalo en 450, empieza a preparar, está listo, mándalo con Juan, entregado, o cancélalo. Del negocio: cuánto vendí hoy, qué se acabó, cuánto debe doña Rosa, doña Rosa abonó 500, o véndele dos arroz. Y repite, o cállate.";
 
 /** Mismo texto de ayuda en fichas tocables en pantalla. */
 export const SUGERENCIAS = ["Lee los pendientes", "¿Cuántos pedidos tengo?", "El siguiente", "Empieza a preparar", "Está listo", "¿Cuánto vendí hoy?", "¿Qué se acabó?", "Repite"];
@@ -365,7 +431,8 @@ export function ejecutar(cmd: Comando, ctx: ContextoVoz): ResultadoVoz {
     }
     if (cmd.nombre) {
       const buscado = normalizar(cmd.nombre);
-      const hallados = pedidos.filter((x) => normalizar(x.clienteNombre).includes(buscado));
+      const exactos = pedidos.filter((x) => normalizar(x.clienteNombre).includes(buscado));
+      const hallados = exactos.length ? exactos : pedidos.filter((x) => nombreParecido(cmd.nombre!, x.clienteNombre));
       if (hallados.length === 0) return { error: `No encuentro un pedido de ${cmd.nombre}.` };
       if (hallados.length > 1) return { error: `Hay ${hallados.length} pedidos de ${cmd.nombre}: ${hallados.map((x) => `el ${x.id}`).join(", ")}. Dime cuál.` };
       return { p: hallados[0] };
@@ -407,8 +474,13 @@ export function ejecutar(cmd: Comando, ctx: ContextoVoz): ResultadoVoz {
       return leer(idx - 1);
     }
     case "leer_pedido": {
+      if (cmd.ultimo && cmd.nombre) return { respuesta: "", enfocadoId, buscar: { nombre: cmd.nombre } };
       const o = objetivo();
-      if ("error" in o) return aqui(o.error);
+      if ("error" in o) {
+        // No está entre los activos: puede ser uno ya entregado o de otro día.
+        if ((cmd.numero !== undefined || cmd.nombre) && !/^Hay \d+ pedidos/.test(o.error)) return { respuesta: "", enfocadoId, buscar: { numero: cmd.numero, nombre: cmd.nombre } };
+        return aqui(o.error);
+      }
       return leer(pedidos.indexOf(o.p));
     }
     case "repetir": return aqui(ultima || "Todavía no he dicho nada.");
@@ -594,3 +666,56 @@ export function aplicarJerga(texto: string, jerga: JergaVoz[]): string {
 
 /** Una frase se cuenta como «no entendida» solo cuando no se reconoce ninguna orden. */
 export const noEntendida = (texto: string) => interpretar(texto).intencion === "desconocido";
+
+// ---------- Pedidos del historial ----------
+
+export interface PedidoHistorialVoz extends PedidoVoz { fecha: string | number | null }
+
+/** «hoy», «ayer», «el 22 de diciembre». */
+export function fechaHablada(fecha: string | number | Date | null | undefined, timeZone = "America/Santo_Domingo", ahora = new Date()): string {
+  if (fecha === null || fecha === undefined || fecha === "") return "";
+  const d = new Date(typeof fecha === "string" && /^\d+$/.test(fecha) ? Number(fecha) : fecha);
+  if (Number.isNaN(d.getTime())) return "";
+  const dia = (x: Date) => new Intl.DateTimeFormat("en-CA", { timeZone }).format(x);
+  if (dia(d) === dia(ahora)) return "hoy";
+  if (dia(d) === dia(new Date(ahora.getTime() - 86_400_000))) return "ayer";
+  return `el ${new Intl.DateTimeFormat("es-DO", { timeZone, day: "numeric", month: "long" }).format(d)}`;
+}
+
+/** Lo que se dice de los pedidos encontrados en el historial. El primero es el más reciente. */
+export function historialHablado(hallados: PedidoHistorialVoz[], buscado: { numero?: number; nombre?: string }, moneda = "RD$", timeZone?: string): string {
+  if (!hallados.length) return buscado.numero !== undefined ? `No encuentro el pedido ${buscado.numero}.` : `No encuentro pedidos de ${buscado.nombre}.`;
+  const p = hallados[0];
+  const total = dineroHablado(p.totalConfirmado || p.total, moneda);
+  const cuando = fechaHablada(p.fecha, timeZone);
+  const inicio = buscado.numero !== undefined ? `Pedido ${p.id} de ${p.clienteNombre}` : `El último pedido de ${p.clienteNombre} es el ${p.id}`;
+  const otros = hallados.length > 1 ? ` Tiene ${hallados.length - 1 === 1 ? "otro pedido" : `${hallados.length - 1} pedidos más`} antes de ese.` : "";
+  return `${inicio}${cuando ? `, de ${cuando}` : ""}. ${productosHablados(p.productos)}. ${total ? `Total, ${total}. ` : ""}Está ${estadoHablado(p.estado)}.${otros}`;
+}
+
+// ---------- Respuesta de la IA ----------
+
+const INTENCIONES: Intencion[] = ["contar", "leer_pendientes", "siguiente", "anterior", "leer_pedido", "repetir", "ayuda", "callar", "si", "no", "desconocido",
+  "aceptar", "preparar", "listo", "entregado", "cancelar", "asignar", "pago", "ventas_hoy", "fiado_total", "deuda_de", "agotados", "abono", "fiar", "vender"];
+export const INTENCIONES_IA = INTENCIONES;
+
+/** La IA solo elige una orden de la lista. Todo lo demás se limpia aquí; lo que no cuadra queda «desconocido». */
+export function comandoDeIA(crudo: unknown): Comando {
+  const x = (crudo && typeof crudo === "object" ? crudo : {}) as Record<string, unknown>;
+  const intencion = INTENCIONES.includes(x.intencion as Intencion) ? (x.intencion as Intencion) : "desconocido";
+  const cmd: Comando = { intencion };
+  const num = (v: unknown, max: number) => typeof v === "number" && Number.isFinite(v) && v > 0 && v <= max ? v : undefined;
+  const txt = (v: unknown) => typeof v === "string" && normalizar(v) ? v.trim().slice(0, 40) : undefined;
+  const numero = num(x.numero, 10_000_000); if (numero !== undefined) cmd.numero = Math.round(numero);
+  const monto = num(x.monto, MAX_MONTO); if (monto !== undefined) cmd.monto = monto;
+  const nombre = txt(x.nombre); if (nombre) cmd.nombre = nombre;
+  const repartidor = txt(x.repartidor); if (repartidor) cmd.repartidor = repartidor;
+  if (x.ultimo === true) cmd.ultimo = true;
+  if (["efectivo", "tarjeta", "transferencia", "fiado"].includes(x.metodo as string)) cmd.metodo = x.metodo as MetodoVenta;
+  if (Array.isArray(x.items)) {
+    const items = x.items.slice(0, 20).map((i: any) => ({ cantidad: num(i?.cantidad, 99) ?? 1, nombre: txt(i?.nombre) ?? "" })).filter((i) => i.nombre);
+    if (items.length) cmd.items = items;
+  }
+  if (intencion === "vender" && !cmd.items) return { intencion: "desconocido" };
+  return cmd;
+}
